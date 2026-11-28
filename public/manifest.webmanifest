@@ -1,0 +1,52 @@
+{
+  "name": "CET/RDC - Cercle d'Élite Technologique",
+  "short_name": "CET/RDC",
+  "description": "Plateforme PWA de gestion des cours — CET/RDC - Cercle d'Élite Technologique",
+  "start_url": "/login",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#FAFAF9",
+  "theme_color": "#0F766E",
+  "lang": "fr",
+  "dir": "ltr",
+  "categories": ["education", "productivity"],
+  "icons": [
+    {
+      "src": "/logo/logo-square.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/logo/logo-square.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/logo/logo-blue.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/logo/logo-blue.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Mes cours",
+      "url": "/student/courses",
+      "icons": [{ "src": "/logo/logo-square.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Presences",
+      "url": "/student/attendance",
+      "icons": [{ "src": "/logo/logo-square.png", "sizes": "192x192" }]
+    }
+  ]
+}

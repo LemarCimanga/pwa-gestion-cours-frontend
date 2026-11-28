@@ -1,0 +1,820 @@
+import { z } from "zod";
+
+import { apiFetch } from "@/lib/api/client";
+
+// ---------- Schemas ----------
+
+const classeSchema = z.object({
+  id: z.string(),
+  nom: z.string(),
+  code: z.string(),
+  anneeAcademiqueId: z.string().optional(),
+  anneeAcademique: z
+    .object({
+      id: z.string().optional(),
+      libelle: z.string().optional(),
+    })
+    .optional(),
+  _count: z
+    .object({
+      inscriptions: z.number().optional(),
+      cours: z.number().optional(),
+    })
+    .optional(),
+});
+
+const classeDetailSchema = classeSchema.extend({
+  inscriptions: z
+    .array(
+      z.object({
+        id: z.string(),
+        statut: z.enum(["PENDING", "APPROVED", "REJECTED"]).optional(),
+        etudiant: z
+          .object({
+            nom: z.string().optional(),
+            postNom: z.string().optional(),
+            prenom: z.string().optional(),
+            email: z.string().optional(),
+            matricule: z.string().optional(),
+            telephone: z.string().optional(),
+          })
+          .optional(),
+      }),
+    )
+    .optional(),
+  cours: z
+    .array(
+      z.object({
+        id: z.string(),
+        titre: z.string(),
+        code: z.string(),
+        isActive: z.boolean().optional(),
+      }),
+    )
+    .optional(),
+});
+
+const classesResponseSchema = z.object({
+  success: z.boolean().optional(),
+  data: z.array(classeSchema),
+});
+
+const classeDetailResponseSchema = z.object({
+  success: z.boolean().optional(),
+  data: classeDetailSchema,
+});
+
+const classeResponseSchema = z.object({
+  success: z.boolean().optional(),
+  data: classeSchema,
+});
+
+const inscriptionSchema = z.object({
+  id: z.string(),
+  statut: z.enum(["PENDING", "APPROVED", "REJECTED"]).optional(),
+  createdAt: z.string().optional(),
+  etudiant: z
+    .object({
+      nom: z.string().optional(),
+      postNom: z.string().optional(),
+      prenom: z.string().optional(),
+      email: z.string().optional(),
+      telephone: z.string().optional(),
+      matricule: z.string().optional(),
+    })
+    .optional(),
+  classe: z
+    .object({
+      id: z.string(),
+      nom: z.string(),
+      code: z.string(),
+    })
+    .optional(),
+});
+
+const studentsResponseSchema = z.object({
+  success: z.boolean().optional(),
+  data: z.array(inscriptionSchema),
+});
+
+const coursSchema = z.object({
+  id: z.string(),
+  titre: z.string(),
+  code: z.string(),
+  description: z.string().nullable().optional(),
+  volumeHoraire: z.number().optional(),
+  isActive: z.boolean().optional(),
+  classe: z
+    .object({
+      id: z.string(),
+      nom: z.string(),
+    })
+    .optional(),
+});
+
+const coursesResponseSchema = z.object({
+  success: z.boolean().optional(),
+  data: z.array(coursSchema),
+});
+
+const courseResponseSchema = z.object({
+  success: z.boolean().optional(),
+  data: coursSchema,
+});
+
+// ---------- Rooms ----------
+
+const roomSchema = z.object({
+  id: z.string(),
+  nom: z.string(),
+  capacite: z.number().nullable().optional(),
+});
+
+const roomsResponseSchema = z.object({
+  success: z.boolean().optional(),
+  data: z.array(roomSchema),
+});
+
+const roomResponseSchema = z.object({
+  success: z.boolean().optional(),
+  data: roomSchema,
+});
+
+// ---------- Schedules ----------
+
+const scheduleSchema = z.object({
+  id: z.string(),
+  jourSemaine: z.number(),
+  heureDebut: z.string(),
+  heureFin: z.string(),
+  cours: z
+    .object({
+      id: z.string(),
+      titre: z.string(),
+      code: z.string(),
+      classe: z
+        .object({
+          id: z.string(),
+          nom: z.string(),
+        })
+        .optional(),
+    })
+    .optional(),
+  salle: z
+    .object({
+      id: z.string(),
+      nom: z.string(),
+    })
+    .optional(),
+});
+
+const schedulesResponseSchema = z.object({
+  success: z.boolean().optional(),
+  data: z.array(scheduleSchema),
+});
+
+const scheduleResponseSchema = z.object({
+  success: z.boolean().optional(),
+  data: scheduleSchema,
+});
+
+// ---------- Grades (Évaluations & Cotes éphémères) ----------
+
+const studentGradeRowSchema = z.object({
+  inscriptionId: z.string(),
+  matricule: z.string().optional(),
+  nom: z.string(),
+  prenom: z.string().optional(),
+  valeur: z.number().nullable().optional(),
+  commentaire: z.string().nullable().optional(),
+  isVisibleToStudent: z.boolean().optional(),
+  expiresAt: z.string().nullable().optional(),
+});
+
+const gradeEvaluationSchema = z.object({
+  id: z.string(),
+  titre: z.string(),
+  type: z.string().optional(),
+  bareme: z.number().default(20),
+  coursId: z.string().optional(),
+  cours: z
+    .object({
+      id: z.string(),
+      titre: z.string(),
+      code: z.string(),
+      classe: z
+        .object({
+          id: z.string(),
+          nom: z.string(),
+        })
+        .optional(),
+    })
+    .optional(),
+  visibilityDurationHours: z.number().default(24),
+  publishedAt: z.string().nullable().optional(),
+  notes: z.array(studentGradeRowSchema).optional(),
+});
+
+const gradeEvaluationsResponseSchema = z.object({
+  success: z.boolean().optional(),
+  data: z.array(gradeEvaluationSchema),
+});
+
+const gradeEvaluationResponseSchema = z.object({
+  success: z.boolean().optional(),
+  data: gradeEvaluationSchema,
+});
+
+// ---------- Attendances (Séances & Appel) ----------
+
+const attendanceSessionSchema = z.object({
+  id: z.string(),
+  dateSeance: z.string(),
+  theme: z.string().nullable().optional(),
+  coursId: z.string().optional(),
+  cours: z
+    .object({
+      id: z.string(),
+      titre: z.string(),
+      code: z.string(),
+    })
+    .optional(),
+});
+
+const attendanceSessionsResponseSchema = z.object({
+  success: z.boolean().optional(),
+  data: z.array(attendanceSessionSchema),
+});
+
+const attendanceSessionResponseSchema = z.object({
+  success: z.boolean().optional(),
+  data: attendanceSessionSchema,
+});
+
+// ---------- Types ----------
+
+export type AdminClasse = z.infer<typeof classeSchema>;
+export type AdminClasseDetail = z.infer<typeof classeDetailSchema>;
+export type Inscription = z.infer<typeof inscriptionSchema>;
+export type AdminCourse = z.infer<typeof coursSchema>;
+export type AdminRoom = z.infer<typeof roomSchema>;
+export type AdminSchedule = z.infer<typeof scheduleSchema>;
+export type AdminStudentGradeRow = z.infer<typeof studentGradeRowSchema>;
+export type AdminGradeEvaluation = z.infer<typeof gradeEvaluationSchema>;
+export type AdminAttendanceSession = z.infer<typeof attendanceSessionSchema>;
+
+// ---------- Classes ----------
+
+export async function fetchAdminClasses(): Promise<AdminClasse[]> {
+  const raw = await apiFetch<unknown>("/admin/classes");
+  const parsed = classesResponseSchema.parse(raw);
+  return parsed.data;
+}
+
+export async function fetchAdminClasseDetail(
+  id: string,
+): Promise<AdminClasseDetail> {
+  const raw = await apiFetch<unknown>(`/admin/classes/${id}`);
+  const parsed = classeDetailResponseSchema.parse(raw);
+  return parsed.data;
+}
+
+export interface CreateClasseInput {
+  nom: string;
+  code: string;
+  anneeAcademiqueId: string;
+}
+
+export async function createAdminClasse(
+  input: CreateClasseInput,
+): Promise<AdminClasse> {
+  const raw = await apiFetch<unknown>("/admin/classes", {
+    method: "POST",
+    body: input,
+  });
+  const parsed = classeResponseSchema.parse(raw);
+  return parsed.data;
+}
+
+// ---------- Students ----------
+
+export async function fetchAdminStudents(): Promise<Inscription[]> {
+  const raw = await apiFetch<unknown>("/admin/students");
+  const parsed = studentsResponseSchema.parse(raw);
+  return parsed.data;
+}
+
+export async function approveStudent(id: string): Promise<void> {
+  await apiFetch<unknown>(`/admin/students/${id}/approve`, { method: "POST" });
+}
+
+export async function rejectStudent(id: string): Promise<void> {
+  await apiFetch<unknown>(`/admin/students/${id}/reject`, { method: "POST" });
+}
+
+export async function resetStudentPassword(id: string): Promise<void> {
+  await apiFetch<unknown>(`/admin/students/${id}/reset-password`, {
+    method: "POST",
+  });
+}
+
+// ---------- Courses ----------
+
+export async function fetchAdminCourses(): Promise<AdminCourse[]> {
+  const raw = await apiFetch<unknown>("/admin/courses");
+  const parsed = coursesResponseSchema.parse(raw);
+  return parsed.data;
+}
+
+export async function toggleAdminCourse(
+  id: string,
+  isActive: boolean,
+): Promise<void> {
+  await apiFetch<unknown>(`/admin/courses/${id}`, {
+    method: "PATCH",
+    body: { isActive },
+  });
+}
+
+export interface CreateCourseInput {
+  titre: string;
+  code: string;
+  description?: string;
+  volumeHoraire: number;
+  classeId: string;
+}
+
+export async function createAdminCourse(
+  input: CreateCourseInput,
+): Promise<AdminCourse> {
+  const raw = await apiFetch<unknown>("/admin/courses", {
+    method: "POST",
+    body: input,
+  });
+  const parsed = courseResponseSchema.parse(raw);
+  return parsed.data;
+}
+
+// ---------- Rooms ----------
+
+export async function fetchAdminRooms(): Promise<AdminRoom[]> {
+  const raw = await apiFetch<unknown>("/admin/rooms");
+  const parsed = roomsResponseSchema.parse(raw);
+  return parsed.data;
+}
+
+export interface CreateRoomInput {
+  nom: string;
+  capacite: number;
+}
+
+export async function createAdminRoom(
+  input: CreateRoomInput,
+): Promise<AdminRoom> {
+  const raw = await apiFetch<unknown>("/admin/rooms", {
+    method: "POST",
+    body: input,
+  });
+  const parsed = roomResponseSchema.parse(raw);
+  return parsed.data;
+}
+
+export async function deleteAdminRoom(id: string): Promise<void> {
+  await apiFetch<unknown>(`/admin/rooms/${id}`, { method: "DELETE" });
+}
+
+// ---------- Schedules ----------
+
+export async function fetchAdminSchedules(): Promise<AdminSchedule[]> {
+  const raw = await apiFetch<unknown>("/admin/schedules");
+  const parsed = schedulesResponseSchema.parse(raw);
+  return parsed.data;
+}
+
+export interface CreateScheduleInput {
+  coursId: string;
+  salleId: string;
+  jourSemaine: number;
+  heureDebut: string;
+  heureFin: string;
+}
+
+export async function createAdminSchedule(
+  input: CreateScheduleInput,
+): Promise<AdminSchedule> {
+  const raw = await apiFetch<unknown>("/admin/schedules", {
+    method: "POST",
+    body: input,
+  });
+  const parsed = scheduleResponseSchema.parse(raw);
+  return parsed.data;
+}
+
+export async function deleteAdminSchedule(id: string): Promise<void> {
+  await apiFetch<unknown>(`/admin/schedules/${id}`, { method: "DELETE" });
+}
+
+// ---------- Grades ----------
+
+export interface CreateGradeInput {
+  coursId: string;
+  titre: string;
+  type?: string;
+  bareme?: number;
+  visibilityDurationHours?: number;
+}
+
+export interface PublishGradeInput {
+  visibilityDurationHours: number;
+  notes: Array<{
+    inscriptionId: string;
+    valeur: number;
+    commentaire?: string;
+  }>;
+}
+
+export async function fetchAdminGrades(): Promise<AdminGradeEvaluation[]> {
+  const raw = await apiFetch<unknown>("/admin/grades");
+  const parsed = gradeEvaluationsResponseSchema.parse(raw);
+  return parsed.data;
+}
+
+export async function fetchAdminGradeDetail(
+  id: string,
+): Promise<AdminGradeEvaluation> {
+  const raw = await apiFetch<unknown>(`/admin/grades/${id}`);
+  const parsed = gradeEvaluationResponseSchema.parse(raw);
+  return parsed.data;
+}
+
+export async function createAdminGrade(
+  input: CreateGradeInput,
+): Promise<AdminGradeEvaluation> {
+  const raw = await apiFetch<unknown>("/admin/grades", {
+    method: "POST",
+    body: input,
+  });
+  const parsed = gradeEvaluationResponseSchema.parse(raw);
+  return parsed.data;
+}
+
+export async function publishGrade(
+  evaluationId: string,
+  input: PublishGradeInput,
+): Promise<void> {
+  await apiFetch<unknown>(`/admin/grades/${evaluationId}/publish`, {
+    method: "POST",
+    body: input,
+  });
+}
+
+// ---------- Attendances ----------
+
+export interface CreateAttendanceInput {
+  coursId: string;
+  dateSeance: string;
+  theme?: string;
+}
+
+export interface MarkAttendanceInput {
+  records: Array<{
+    inscriptionId: string;
+    statut: "PRESENT" | "LATE" | "ABSENT" | "JUSTIFIED";
+    motif?: string;
+  }>;
+}
+
+export async function fetchAdminAttendances(): Promise<AdminAttendanceSession[]> {
+  const raw = await apiFetch<unknown>("/admin/attendances");
+  const parsed = attendanceSessionsResponseSchema.parse(raw);
+  return parsed.data;
+}
+
+export async function createAttendance(
+  input: CreateAttendanceInput,
+): Promise<AdminAttendanceSession> {
+  const raw = await apiFetch<unknown>("/admin/attendances", {
+    method: "POST",
+    body: input,
+  });
+  const parsed = attendanceSessionResponseSchema.parse(raw);
+  return parsed.data;
+}
+
+export async function createAdminAttendance(
+  input: CreateAttendanceInput,
+): Promise<AdminAttendanceSession> {
+  return createAttendance(input);
+}
+
+export async function markAttendance(
+  sessionId: string,
+  input: MarkAttendanceInput,
+): Promise<void> {
+  await apiFetch<unknown>(`/admin/attendances/${sessionId}/mark`, {
+    method: "POST",
+    body: input,
+  });
+}
+
+export async function markAdminAttendance(
+  sessionId: string,
+  input: MarkAttendanceInput,
+): Promise<void> {
+  return markAttendance(sessionId, input);
+}
+
+export async function downloadAttendancePdf(sessionId: string): Promise<Blob> {
+  const res = await fetch(`/api/admin/attendances/${sessionId}/pdf`, {
+    method: "GET",
+    credentials: "include",
+  });
+  if (!res.ok) {
+    throw new Error("Impossible de télécharger le PDF des présences.");
+  }
+  return res.blob();
+}
+
+export async function downloadAdminAttendancePdf(
+  sessionId: string,
+): Promise<Blob> {
+  return downloadAttendancePdf(sessionId);
+}
+
+// ---------- Communications ----------
+
+export interface SendGlobalCommunicationInput {
+  titre: string;
+  contenu: string;
+  classeId: string;
+}
+
+export interface SendIndividualCommunicationInput {
+  inscriptionId: string;
+  sujet: string;
+  contenu: string;
+}
+
+export async function sendGlobalCommunication(
+  input: SendGlobalCommunicationInput,
+): Promise<void> {
+  await apiFetch<unknown>("/admin/communications/global", {
+    method: "POST",
+    body: input,
+  });
+}
+
+export async function sendIndividualCommunication(
+  input: SendIndividualCommunicationInput,
+): Promise<void> {
+  await apiFetch<unknown>("/admin/communications/individual", {
+    method: "POST",
+    body: input,
+  });
+}
+
+// ---------- Academic Years ----------
+
+const academicYearSchema = z.object({
+  id: z.string(),
+  libelle: z.string(),
+  dateDebut: z.string().nullable().optional(),
+  dateFin: z.string().nullable().optional(),
+  isActive: z.boolean().optional(),
+  isClosed: z.boolean().optional(),
+  statut: z.string().optional(),
+  _count: z
+    .object({
+      classes: z.number().optional(),
+      inscriptions: z.number().optional(),
+    })
+    .optional(),
+});
+
+const academicYearsResponseSchema = z.object({
+  success: z.boolean().optional(),
+  data: z.array(academicYearSchema),
+});
+
+export type AdminAcademicYear = z.infer<typeof academicYearSchema>;
+
+export async function fetchAdminYears(): Promise<AdminAcademicYear[]> {
+  const raw = await apiFetch<unknown>("/admin/years");
+  const parsed = academicYearsResponseSchema.parse(raw);
+  return parsed.data;
+}
+
+export async function closeYear(yearId: string): Promise<void> {
+  await apiFetch<unknown>(`/admin/years/${yearId}/close`, {
+    method: "POST",
+  });
+}
+
+// ---------- Audit Logs ----------
+
+const auditLogItemSchema = z.object({
+  id: z.string(),
+  createdAt: z.string(),
+  action: z.string(),
+  acteur: z.string().nullable().optional(),
+  actorEmail: z.string().nullable().optional(),
+  actorRole: z.string().nullable().optional(),
+  cible: z.string().nullable().optional(),
+  details: z.string().nullable().optional(),
+});
+
+const auditLogsResponseSchema = z.object({
+  success: z.boolean().optional(),
+  data: z.union([
+    z.array(auditLogItemSchema),
+    z.object({
+      items: z.array(auditLogItemSchema),
+      total: z.number().optional(),
+      page: z.number().optional(),
+      pageSize: z.number().optional(),
+    }),
+  ]),
+});
+
+export type AdminAuditLog = z.infer<typeof auditLogItemSchema>;
+
+export interface FetchAuditLogsParams {
+  compte?: string;
+  action?: string;
+  date?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface AuditLogsResult {
+  items: AdminAuditLog[];
+  total: number;
+  page: number;
+}
+
+export async function fetchAuditLogs(
+  params: FetchAuditLogsParams = {},
+): Promise<AuditLogsResult> {
+  const search = new URLSearchParams();
+  if (params.compte?.trim()) search.set("compte", params.compte.trim());
+  if (params.action?.trim()) search.set("action", params.action.trim());
+  if (params.date?.trim()) search.set("date", params.date.trim());
+  if (params.page) search.set("page", String(params.page));
+  if (params.pageSize) search.set("pageSize", String(params.pageSize));
+
+  const query = search.toString();
+  const path = query ? `/admin/audit-logs?${query}` : "/admin/audit-logs";
+  const raw = await apiFetch<unknown>(path);
+  const parsed = auditLogsResponseSchema.parse(raw);
+
+  if (Array.isArray(parsed.data)) {
+    return {
+      items: parsed.data,
+      total: parsed.data.length,
+      page: params.page ?? 1,
+    };
+  }
+
+  return {
+    items: parsed.data.items,
+    total: parsed.data.total ?? parsed.data.items.length,
+    page: parsed.data.page ?? params.page ?? 1,
+  };
+}
+
+// ---------- Travaux Pratiques (TP) & Quiz — Côté Prof / Staff ----------
+
+const adminTpSchema = z.object({
+  id: z.string(),
+  titre: z.string(),
+  description: z.string().nullable().optional(),
+  dateLimite: z.string().nullable().optional(),
+  ressourceUrl: z.string().nullable().optional(),
+  ressourceNomFichier: z.string().nullable().optional(),
+  ressourcePdfBase64: z.string().nullable().optional(),
+  coursId: z.string().optional(),
+  cours: z
+    .object({
+      id: z.string(),
+      titre: z.string(),
+      code: z.string(),
+    })
+    .optional(),
+  createdAt: z.string().optional(),
+});
+
+const adminTpsResponseSchema = z.object({
+  success: z.boolean().optional(),
+  data: z.array(adminTpSchema),
+});
+
+const adminTpResponseSchema = z.object({
+  success: z.boolean().optional(),
+  data: adminTpSchema,
+});
+
+const quizQuestionItemSchema = z.object({
+  question: z.string(),
+  options: z.array(z.string()).min(2),
+  correctIndex: z.number().int().min(0),
+});
+
+const adminQuizSchema = z.object({
+  id: z.string(),
+  titre: z.string(),
+  description: z.string().nullable().optional(),
+  dureeMinutes: z.number().nullable().optional(),
+  bareme: z.number().nullable().optional(),
+  coursId: z.string().optional(),
+  cours: z
+    .object({
+      id: z.string(),
+      titre: z.string(),
+      code: z.string(),
+    })
+    .optional(),
+  questionsCount: z.number().optional(),
+  createdAt: z.string().optional(),
+});
+
+const adminQuizzesResponseSchema = z.object({
+  success: z.boolean().optional(),
+  data: z.array(adminQuizSchema),
+});
+
+const adminQuizResponseSchema = z.object({
+  success: z.boolean().optional(),
+  data: adminQuizSchema,
+});
+
+export type AdminTp = z.infer<typeof adminTpSchema>;
+export type AdminQuiz = z.infer<typeof adminQuizSchema>;
+export type QuizQuestionDraft = z.infer<typeof quizQuestionItemSchema>;
+
+export interface CreateAdminTpInput {
+  coursId: string;
+  titre: string;
+  description?: string;
+  dateLimite?: string;
+  ressourceUrl?: string;
+  ressourceNomFichier?: string;
+  ressourcePdfBase64?: string;
+}
+
+export interface CreateAdminQuizInput {
+  coursId: string;
+  titre: string;
+  description?: string;
+  dureeMinutes?: number;
+  bareme?: number;
+  questions: QuizQuestionDraft[];
+}
+
+export function fileToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        resolve(reader.result);
+      } else {
+        reject(new Error("Impossible de lire le fichier PDF."));
+      }
+    };
+    reader.onerror = () => reject(new Error("Erreur lors de la lecture du PDF."));
+    reader.readAsDataURL(file);
+  });
+}
+
+export async function fetchAdminTps(): Promise<AdminTp[]> {
+  const raw = await apiFetch<unknown>("/admin/tps").catch(() => ({ data: [] }));
+  const parsed = adminTpsResponseSchema.safeParse(raw);
+  return parsed.success ? parsed.data.data : [];
+}
+
+export async function createAdminTp(input: CreateAdminTpInput): Promise<AdminTp> {
+  const raw = await apiFetch<unknown>("/admin/tps", {
+    method: "POST",
+    body: input,
+  });
+  const parsed = adminTpResponseSchema.parse(raw);
+  return parsed.data;
+}
+
+export async function fetchAdminQuizzes(): Promise<AdminQuiz[]> {
+  const raw = await apiFetch<unknown>("/admin/quizzes").catch(() => ({
+    data: [],
+  }));
+  const parsed = adminQuizzesResponseSchema.safeParse(raw);
+  return parsed.success ? parsed.data.data : [];
+}
+
+export async function createAdminQuiz(
+  input: CreateAdminQuizInput,
+): Promise<AdminQuiz> {
+  const raw = await apiFetch<unknown>("/admin/quizzes", {
+    method: "POST",
+    body: input,
+  });
+  const parsed = adminQuizResponseSchema.parse(raw);
+  return parsed.data;
+}

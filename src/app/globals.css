@@ -1,0 +1,237 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ============================================================
+   DESIGN SYSTEM v3 - Cercle d'elites Technique de L'ista
+   Source de verite unique : couleurs, typo, animations, etats
+   ------------------------------------------------------------
+   REGLE DE CONTRASTE :
+   Le foreground suit la luminosite du background.
+   - primary light (teal-700) -> texte BLANC
+   - primary dark  (teal-400) -> texte SOMBRE
+   - accent light  (amber-400) -> texte SOMBRE
+   - accent dark   (amber-300) -> texte SOMBRE
+   Garanti par --primary-foreground / --accent-foreground.
+   Ne jamais hardcoder text-white ou text-black sur un bouton.
+   ============================================================ */
+
+@layer base {
+  :root {
+    --background: 250 250 249;
+    --surface: 255 255 255;
+    --surface-elevated: 255 255 255;
+    --surface-hover: 245 245 244;
+
+    --foreground: 28 25 23;
+    --muted-foreground: 120 113 108;
+    --subtle-foreground: 168 162 158;
+
+    --primary: 15 118 110;
+    --primary-hover: 13 148 136;
+    --primary-foreground: 255 255 255;
+
+    --accent: 251 191 36;
+    --accent-hover: 252 211 77;
+    --accent-foreground: 28 25 23;
+
+    --success: 5 150 105;
+    --success-foreground: 255 255 255;
+    --warning: 217 119 6;
+    --warning-foreground: 28 25 23;
+    --danger: 220 38 38;
+    --danger-foreground: 255 255 255;
+    --info: 3 105 161;
+    --info-foreground: 255 255 255;
+
+    --border: 231 229 228;
+    --focus-ring: 13 148 136;
+    --focus-ring-offset: 250 250 249;
+    --overlay: 12 10 9;
+    --overlay-alpha: 0.5;
+    --disabled-opacity: 0.5;
+
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+
+    --shadow-sm: 0 1px 2px rgba(28, 25, 23, 0.05);
+    --shadow-md: 0 4px 12px rgba(28, 25, 23, 0.08);
+    --shadow-lg: 0 12px 32px rgba(28, 25, 23, 0.12);
+    --shadow-glow: none;
+
+    --duration-fast: 150ms;
+    --duration-base: 200ms;
+    --duration-slow: 300ms;
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+
+  .dark {
+    --background: 12 10 9;
+    --surface: 28 25 23;
+    --surface-elevated: 41 37 36;
+    --surface-hover: 41 37 36;
+
+    --foreground: 250 250 249;
+    --muted-foreground: 168 162 158;
+    --subtle-foreground: 120 113 108;
+
+    --primary: 45 212 191;
+    --primary-hover: 94 234 212;
+    --primary-foreground: 12 10 9;
+
+    --accent: 253 211 77;
+    --accent-hover: 253 230 138;
+    --accent-foreground: 12 10 9;
+
+    --success: 52 211 153;
+    --success-foreground: 12 10 9;
+    --warning: 251 191 36;
+    --warning-foreground: 12 10 9;
+    --danger: 248 113 113;
+    --danger-foreground: 12 10 9;
+    --info: 56 189 248;
+    --info-foreground: 12 10 9;
+
+    --border: 41 37 36;
+    --focus-ring: 45 212 191;
+    --focus-ring-offset: 12 10 9;
+    --overlay: 0 0 0;
+    --overlay-alpha: 0.7;
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+    --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
+    --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.5);
+    --shadow-glow: 0 0 24px rgba(45, 212, 191, 0.15);
+  }
+
+  * {
+    border-color: rgb(var(--border));
+  }
+
+  html:not([data-no-smooth]) {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: rgb(var(--background));
+    color: rgb(var(--foreground));
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    transition: background-color var(--duration-slow) var(--ease-in-out),
+                color var(--duration-slow) var(--ease-in-out);
+  }
+
+  :focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px rgb(var(--focus-ring-offset)),
+                0 0 0 4px rgb(var(--focus-ring));
+    transition: box-shadow var(--duration-fast) var(--ease-out);
+  }
+
+  [data-focus-surface="elevated"] :focus-visible,
+  .surface-elevated :focus-visible {
+    box-shadow: 0 0 0 2px rgb(var(--surface-elevated)),
+                0 0 0 4px rgb(var(--focus-ring));
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+    html:not([data-no-smooth]) {
+      scroll-behavior: auto;
+    }
+  }
+}
+
+@layer components {
+  .btn-primary {
+    background-color: rgb(var(--primary));
+    color: rgb(var(--primary-foreground));
+    border-radius: var(--radius-md);
+    transition: transform var(--duration-base) var(--ease-out),
+                background-color var(--duration-base) var(--ease-out),
+                box-shadow var(--duration-base) var(--ease-out);
+  }
+  .btn-primary:hover {
+    background-color: rgb(var(--primary-hover));
+    transform: scale(1.02);
+    box-shadow: var(--shadow-md);
+  }
+  .btn-primary:active {
+    transform: scale(0.98);
+  }
+  .btn-primary:disabled {
+    opacity: var(--disabled-opacity);
+    cursor: not-allowed;
+    transform: none;
+  }
+
+  .btn-accent {
+    background-color: rgb(var(--accent));
+    color: rgb(var(--accent-foreground));
+    border-radius: var(--radius-md);
+    transition: transform var(--duration-base) var(--ease-out),
+                background-color var(--duration-base) var(--ease-out),
+                box-shadow var(--duration-base) var(--ease-out);
+  }
+  .btn-accent:hover {
+    background-color: rgb(var(--accent-hover));
+    transform: scale(1.02);
+    box-shadow: var(--shadow-md);
+  }
+
+  .card {
+    background-color: rgb(var(--surface));
+    border: 1px solid rgb(var(--border));
+    border-radius: var(--radius-md);
+    transition: transform var(--duration-base) var(--ease-out),
+                box-shadow var(--duration-base) var(--ease-out),
+                border-color var(--duration-base) var(--ease-out);
+  }
+  .card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+  }
+
+  .card-glow {
+    transition: box-shadow var(--duration-base) var(--ease-out),
+                border-color var(--duration-base) var(--ease-out);
+  }
+  .card-glow:hover {
+    box-shadow: var(--shadow-md);
+    border-color: rgb(var(--border));
+  }
+  .dark .card-glow:hover {
+    box-shadow: var(--shadow-md), var(--shadow-glow);
+    border-color: rgb(var(--primary) / 0.3);
+  }
+
+  .badge-accent {
+    background-color: rgb(var(--accent));
+    color: rgb(var(--accent-foreground));
+    border-radius: 9999px;
+    padding: 2px 10px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .alert-warning {
+    background-color: rgb(var(--warning) / 0.1);
+    color: rgb(var(--warning));
+    border-left: 3px solid rgb(var(--warning));
+    border-radius: var(--radius-sm);
+  }
+
+  .backdrop {
+    background-color: rgb(var(--overlay) / var(--overlay-alpha));
+    backdrop-filter: blur(4px);
+  }
+}

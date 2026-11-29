@@ -14,7 +14,7 @@ const withSerwist = withSerwistInit({
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
-  outputFileTracingRoot: path.join(__dirname, "../"),
+  outputFileTracingRoot: path.join(__dirname, "./"),
 
   allowedDevOrigins: ["localhost", "127.0.0.1", "192.168.95.13"],
 
@@ -46,8 +46,10 @@ const nextConfig: NextConfig = {
   },
 
   async rewrites() {
-    const backendUrl =
-      process.env.NEXT_PUBLIC_API_URL ?? "https://pwa-gestion-cours.onrender.com";
+    const rawBackendUrl =
+      process.env.NEXT_PUBLIC_API_URL || "https://pwa-gestion-cours.onrender.com";
+    const backendUrl = rawBackendUrl.replace(/\/+$/, "");
+
     return [
       {
         source: "/api/:path*",

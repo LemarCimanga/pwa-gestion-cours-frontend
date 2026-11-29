@@ -1,108 +1,98 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import {
-  ArrowLeft,
-  BookOpen,
-  ClipboardCheck,
-  Mail,
-  Phone,
-  School,
-} from "lucide-react";
+import { ArrowLeft, Mail, Phone, School, UserCheck } from "lucide-react";
 
 import { PageHeader } from "@/components/shared/PageHeader";
-import { InfoCard } from "@/components/shared/InfoCard";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { fetchAdminStudents } from "@/lib/api/admin";
-import { INSCRIPTION_STATUS, ROUTES } from "@/lib/constants";
+import { ROUTES } from "@/lib/constants";
 
-interface PageProps {
-  params: Promise<{ id: string }>;
-}
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Detail etudiant",
 };
 
-// TODO: replace with fetchStudentById when backend exposes GET /students/:id
-export default async function StudentDetailPage({ params }: PageProps) {
+interface StudentDetailPageProps {
+  params: Promise<{ id: string }>;
+}
+
+export default async function AdminStudentDetailPage({
+  params,
+}: StudentDetailPageProps) {
   const { id } = await params;
+  const students = await fetchAdminStudents().catch(() => []);
+  const inscription = students.find((s) => s.id === id);
 
-  const all = await fetchAdminStudents().catch(() => []);
-  const inscription = all.find((s) => s.id === id);
+  if (!inscription) {
+    notFound();
+  }
 
-  if (!inscription) notFound();
-
-  const e = inscription.etudiant;
-  const fullName = e
-    ? [e.nom, e.postNom, e.prenom].filter(Boolean).join(" ").trim()
-    : "Inconnu";
+  const fullName =
+    [
+      inscription.etudiant?.nom,
+      inscription.etudiant?.postNom,
+      inscription.etudiant?.prenom,
+    ]
+      .filter(Boolean)
+      .join(" ") || "Etudiant";
 
   return (
     <div className="space-y-6">
-      <Link
-        href={ROUTES.ADMIN.STUDENTS}
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-muted transition-colors duration-fast hover:text-foreground"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        Retour aux etudiants
-      </Link>
+      <div className="flex items-center gap-2 text-sm text-muted">
+        <Link
+          href={ROUTES.ADMIN.STUDENTS}
+          className="inline-flex items-center gap-1.5 hover:text-foreground"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Retour aux etudiants
+        </Link>
+      </div>
 
       <PageHeader
         title={fullName}
         description={
-          e?.matricule ? `Matricule ${e.matricule}` : "Etudiant sans matricule"
+          inscription.etudiant?.matricule
+            ? `Matricule : ${inscription.etudiant.matricule}`
+            : "Dossier d'inscription de l'etudiant."
         }
-        action={<StatusBadge statut={inscription.statut} />}
+        action={<StatusBadge statut={inscription.statut ?? undefined} />}
       />
 
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <InfoCard icon={Mail} label="Email" value={e?.email ?? "-"} />
-        <InfoCard icon={Phone} label="Telephone" value={e?.telephone ?? "-"} />
-        <InfoCard
-          icon={School}
-          label="Classe"
-          value={inscription.classe?.nom ?? "-"}
-        />
-        <InfoCard
-          icon={ClipboardCheck}
-          label="Statut"
-          value={
-            inscription.statut === INSCRIPTION_STATUS.APPROVED
-              ? "Approuve"
-              : inscription.statut === INSCRIPTION_STATUS.PENDING
-                ? "En attente"
-                : "Rejete"
-          }
-        />
-      </section>
-
-      <section>
-        <h2 className="mb-4 text-lg font-semibold text-foreground">
-          Historique
-        </h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="card p-5">
-            <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-              <ClipboardCheck className="h-4 w-4 text-primary" />
-              Presences
-            </div>
-            <p className="mt-2 text-sm text-muted">
-              L&apos;historique des presences sera affiche ici.
-            </p>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="card space-y-3 p-5">
+          <h2 className="text-sm font-semibold text-foreground">
+            Coordonnees
+          </h2>
+          <div className="flex items-center gap-2.5 text-sm text-muted">
+            <Mail className="h-4 w-4 text-primary" />
+            <span>{inscription.etudiant?.email ?? "Non renseigne"}</span>
           </div>
-
-          <div className="card p-5">
-            <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-              <BookOpen className="h-4 w-4 text-primary" />
-              Cotes
-            </div>
-            <p className="mt-2 text-sm text-muted">
-              Les cotes de l&apos;etudiant seront affichees ici.
-            </p>
+          <div className="flex items-center gap-2.5 text-sm text-muted">
+            <Phone className="h-4 w-4 text-primary" />
+            <span>{inscription.etudiant?.telephone ?? "Non renseigne"}</span>
           </div>
         </div>
-      </section>
+
+        <div className="card space-y-3 p-5">
+          <h2 className="text-sm font-semibold text-foreground">
+            Affectation academique
+          </h2>
+          <div className="flex items-center gap-2.5 text-sm text-muted">
+            <School className="h-4 w-4 text-primary" />
+            <span>
+              {inscription.classe
+                ? `${inscription.classe.nom} (${inscription.classe.code})`
+                : "Aucune classe assignee"}
+            </span>
+          </div>
+          <div className="flex items-center gap-2.5 text-sm text-muted">
+            <UserCheck className="h-4 w-4 text-primary" />
+            <span>Statut : {inscription.statut ?? "PENDING"}</span>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

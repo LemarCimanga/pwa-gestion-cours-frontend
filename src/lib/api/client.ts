@@ -1,10 +1,8 @@
 /**
  * Client API centralise.
- * - Toujours credentials: "include" (cookies HttpOnly).
- * - Chemins relatifs (/api/...) : le rewrite Next.js proxifie vers Render.
- * - Gestion automatique du 401 : tentative de /api/auth/refresh une fois,
- *   puis rejeu de la requete initiale. Si le refresh echoue, on propage
- *   l'erreur 401 (le middleware front redirigera vers /login).
+ * - Cote client : chemins relatifs (/api/...) avec credentials: "include" (cookies HttpOnly).
+ * - Cote serveur (RSC) : forward manuel des cookies via next/headers vers NEXT_PUBLIC_API_URL.
+ * - Gestion automatique du 401 cote client : refresh /api/auth/refresh une fois puis rejeu.
  */
 
 // ---------- Types d'erreurs ----------
@@ -88,9 +86,42 @@ async function attemptRefresh(): Promise<boolean> {
   return refreshPromise;
 }
 
+// ---------- Resolution URL & Cookies (Client vs RSC) ----------
+
+async function resolveRequestTarget(path: string): Promise<{
+  url: string;
+  cookieHeader?: string;
+  isServer: boolean;
+}> {
+  const apiPath = path.startsWith("/api") ? path : `/api${path}`;
+  const isServer = typeof window === "undefined";
+
+  if (!isServer) {
+    return { url: apiPath, isServer: false };
+  }
+
+  const baseUrl = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
+  const url = baseUrl ? `${baseUrl}${apiPath}` : apiPath;
+
+  try {
+    const { cookies } = await import("next/headers");
+    const cookieStore = await cookies();
+    const cookieHeader = cookieStore
+      .getAll()
+      .map((c) => `${c.name}=${c.value}`)
+      .join("; ");
+    return { url, cookieHeader, isServer: true };
+  } catch {
+    return { url, isServer: true };
+  }
+}
+
 // ---------- Helpers requete & reponse ----------
 
-function buildRequestInit(options: ApiFetchOptions): RequestInit {
+function buildRequestInit(
+  options: ApiFetchOptions,
+  target: { isServer: boolean; cookieHeader?: string },
+): RequestInit {
   const { body, skipAuthRefresh: _skip, headers, ...rest } = options;
 
   const isFormData =
@@ -115,9 +146,14 @@ function buildRequestInit(options: ApiFetchOptions): RequestInit {
     mergedHeaders.set("Content-Type", "application/json");
   }
 
+  if (target.isServer && target.cookieHeader && !mergedHeaders.has("Cookie")) {
+    mergedHeaders.set("Cookie", target.cookieHeader);
+  }
+
   return {
     ...rest,
-    credentials: "include",
+    cache: rest.cache ?? (target.isServer ? "no-store" : "default"),
+    credentials: target.isServer ? undefined : "include",
     headers: mergedHeaders,
     body: serializedBody,
   };
@@ -167,16 +203,16 @@ export async function apiFetch<T = unknown>(
   path: string,
   options: ApiFetchOptions = {},
 ): Promise<T> {
-  const init = buildRequestInit(options);
-  const url = path.startsWith("/api") ? path : `/api${path}`;
+  const target = await resolveRequestTarget(path);
+  const init = buildRequestInit(options, target);
 
-  let res = await fetch(url, init);
+  let res = await fetch(target.url, init);
 
-  // 401 : tenter un refresh une seule fois
-  if (res.status === 401 && !options.skipAuthRefresh) {
+  // 401 : tenter un refresh une seule fois cote client
+  if (res.status === 401 && !options.skipAuthRefresh && !target.isServer) {
     const refreshed = await attemptRefresh();
     if (refreshed) {
-      res = await fetch(url, init);
+      res = await fetch(target.url, init);
     }
   }
 
@@ -207,15 +243,15 @@ export async function apiFetchBlob(
   path: string,
   options: ApiFetchOptions = {},
 ): Promise<Blob> {
-  const init = buildRequestInit(options);
-  const url = path.startsWith("/api") ? path : `/api${path}`;
+  const target = await resolveRequestTarget(path);
+  const init = buildRequestInit(options, target);
 
-  let res = await fetch(url, init);
+  let res = await fetch(target.url, init);
 
-  if (res.status === 401 && !options.skipAuthRefresh) {
+  if (res.status === 401 && !options.skipAuthRefresh && !target.isServer) {
     const refreshed = await attemptRefresh();
     if (refreshed) {
-      res = await fetch(url, init);
+      res = await fetch(target.url, init);
     }
   }
 

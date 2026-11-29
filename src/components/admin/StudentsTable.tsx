@@ -1,35 +1,19 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, RotateCcw, Search, User, XCircle } from "lucide-react";
-import { toast } from "sonner";
+import { Check, KeyRound, Search, Users, X } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { StatusBadge } from "@/components/shared/StatusBadge";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableEmpty,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import {
   approveStudent,
   rejectStudent,
   resetStudentPassword,
   type Inscription,
 } from "@/lib/api/admin";
-import { INSCRIPTION_STATUS, ROUTES } from "@/lib/constants";
-
-type Filter = "ALL" | "PENDING" | "APPROVED" | "REJECTED";
+import { ROUTES } from "@/lib/constants";
 
 interface StudentsTableProps {
   students: Inscription[];
@@ -38,233 +22,204 @@ interface StudentsTableProps {
 export function StudentsTable({ students }: StudentsTableProps) {
   const router = useRouter();
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<Filter>("ALL");
-  const [confirmAction, setConfirmAction] = useState<{
-    type: "approve" | "reject" | "reset";
-    student: Inscription;
-  } | null>(null);
-  const [loadingAction, setLoadingAction] = useState(false);
+  const [filterStatut, setFilterStatut] = useState<string>("ALL");
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
 
-  const filtered = useMemo(() => {
+  const filtered = students.filter((s) => {
+    const statut = (s.statut ?? "PENDING").toUpperCase();
+    if (filterStatut !== "ALL" && statut !== filterStatut) {
+      return false;
+    }
+
     const q = search.trim().toLowerCase();
-    return students.filter((s) => {
-      const matchStatus = filter === "ALL" || s.statut === filter;
-      if (!matchStatus) return false;
-      if (!q) return true;
-      const e = s.etudiant;
-      const haystack = [e?.nom, e?.postNom, e?.prenom, e?.email, e?.matricule]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-      return haystack.includes(q);
-    });
-  }, [students, search, filter]);
+    if (!q) return true;
 
-  const handleAction = async () => {
-    if (!confirmAction) return;
-    setLoadingAction(true);
+    const fullName = [
+      s.etudiant?.nom,
+      s.etudiant?.postNom,
+      s.etudiant?.prenom,
+      s.etudiant?.email,
+      s.etudiant?.matricule,
+      s.classe?.nom,
+      s.classe?.code,
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+
+    return fullName.includes(q);
+  });
+
+  async function runAction(
+    id: string,
+    action: () => Promise<void>,
+    successText: string,
+  ) {
+    setFeedback(null);
+    setErrorMsg(null);
+    setBusyId(id);
     try {
-      const { type, student } = confirmAction;
-      if (type === "approve") {
-        await approveStudent(student.id);
-        toast.success("Inscription approuvee. Un email a ete envoye.");
-      } else if (type === "reject") {
-        await rejectStudent(student.id);
-        toast.success("Inscription rejetee.");
-      } else if (type === "reset") {
-        await resetStudentPassword(student.id);
-        toast.success("Nouveau mot de passe genere et envoye par email.");
-      }
-      setConfirmAction(null);
-      router.refresh();
+      await action();
+      setFeedback(successText);
+      startTransition(() => {
+        router.refresh();
+      });
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Une erreur est survenue.",
+      setErrorMsg(
+        err instanceof Error ? err.message : "Erreur lors de l'operation.",
       );
     } finally {
-      setLoadingAction(false);
+      setBusyId(null);
     }
-  };
+  }
 
-  const confirmTitle =
-    confirmAction?.type === "approve"
-      ? "Approuver cette inscription ?"
-      : confirmAction?.type === "reject"
-        ? "Rejeter cette inscription ?"
-        : confirmAction?.type === "reset"
-          ? "Reinitialiser le mot de passe ?"
-          : "";
-
-  const confirmDescription =
-    confirmAction?.type === "approve"
-      ? "Un email avec un mot de passe genere sera envoye a l'etudiant."
-      : confirmAction?.type === "reject"
-        ? "L'etudiant ne pourra plus se connecter avec cette inscription."
-        : confirmAction?.type === "reset"
-          ? "Un nouveau mot de passe sera genere et envoye par email. L'ancien ne sera plus valide."
-          : "";
-
-  const confirmLabel =
-    confirmAction?.type === "approve"
-      ? "Approuver"
-      : confirmAction?.type === "reject"
-        ? "Rejeter"
-        : confirmAction?.type === "reset"
-          ? "Reinitialiser"
-          : "Confirmer";
-
-  const confirmVariant =
-    confirmAction?.type === "approve" ? "primary" : "danger";
+  if (students.length === 0) {
+    return (
+      <EmptyState
+        icon={Users}
+        title="Aucun etudiant"
+        description="Aucune inscription etudiante n'a ete trouvee."
+      />
+    );
+  }
 
   return (
     <div className="space-y-4">
-      {/* Barre de recherche + filtres */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative w-full sm:max-w-xs">
+        <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-          <Input
-            placeholder="Rechercher un etudiant..."
+          <input
+            type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="pl-9"
+            placeholder="Rechercher par nom, matricule, email ou classe..."
+            className="input w-full pl-9"
           />
         </div>
 
-        <Tabs
-          value={filter}
-          onValueChange={(v) => setFilter(v as Filter)}
-          defaultValue="ALL"
+        <select
+          value={filterStatut}
+          onChange={(e) => setFilterStatut(e.target.value)}
+          className="input sm:w-48"
         >
-          <TabsList aria-label="Filtrer les etudiants">
-            <TabsTrigger value="ALL">Tous</TabsTrigger>
-            <TabsTrigger value="PENDING">En attente</TabsTrigger>
-            <TabsTrigger value="APPROVED">Approuves</TabsTrigger>
-            <TabsTrigger value="REJECTED">Rejetes</TabsTrigger>
-          </TabsList>
-        </Tabs>
+          <option value="ALL">Tous les statuts</option>
+          <option value="PENDING">En attente</option>
+          <option value="APPROVED">Approuves</option>
+          <option value="REJECTED">Rejetes</option>
+        </select>
       </div>
 
-      {/* Table */}
-      {students.length === 0 ? (
-        <EmptyState
-          icon={User}
-          title="Aucune inscription"
-          description="Les nouvelles demandes d'inscription apparaitront ici."
-        />
-      ) : (
-        <Table className="rounded-md border border-border bg-surface">
-          <TableHeader>
-            <TableRow>
-              <TableHead>Etudiant</TableHead>
-              <TableHead>Matricule</TableHead>
-              <TableHead>Classe</TableHead>
-              <TableHead>Statut</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filtered.length === 0 ? (
-              <TableEmpty colSpan={5}>
-                Aucun resultat pour cette recherche.
-              </TableEmpty>
-            ) : (
-              filtered.map((s) => {
-                const e = s.etudiant;
-                const fullName = e
-                  ? [e.nom, e.postNom, e.prenom]
-                      .filter(Boolean)
-                      .join(" ")
-                      .trim()
-                  : "Inconnu";
-
-                return (
-                  <TableRow key={s.id}>
-                    <TableCell>
-                      <Link
-                        href={`${ROUTES.ADMIN.STUDENTS}/${s.id}`}
-                        className="block"
-                      >
-                        <p className="font-medium text-foreground hover:text-primary">
-                          {fullName}
-                        </p>
-                        <p className="text-xs text-muted">
-                          {e?.email ?? "-"}
-                        </p>
-                      </Link>
-                    </TableCell>
-                    <TableCell className="font-mono text-muted">
-                      {e?.matricule ?? <span className="text-subtle">-</span>}
-                    </TableCell>
-                    <TableCell className="text-muted">
-                      {s.classe?.nom ?? <span className="text-subtle">-</span>}
-                    </TableCell>
-                    <TableCell>
-                      <StatusBadge statut={s.statut} />
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="inline-flex items-center gap-1">
-                        {s.statut === INSCRIPTION_STATUS.PENDING && (
-                          <>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() =>
-                                setConfirmAction({
-                                  type: "approve",
-                                  student: s,
-                                })
-                              }
-                            >
-                              <CheckCircle2 className="h-4 w-4 text-success" />
-                              Approuver
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() =>
-                                setConfirmAction({
-                                  type: "reject",
-                                  student: s,
-                                })
-                              }
-                            >
-                              <XCircle className="h-4 w-4 text-danger" />
-                              Rejeter
-                            </Button>
-                          </>
-                        )}
-                        {s.statut === INSCRIPTION_STATUS.APPROVED && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() =>
-                              setConfirmAction({ type: "reset", student: s })
-                            }
-                          >
-                            <RotateCcw className="h-4 w-4 text-muted" />
-                            Reset pwd
-                          </Button>
-                        )}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                );
-              })
-            )}
-          </TableBody>
-        </Table>
+      {feedback && (
+        <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-300">
+          {feedback}
+        </div>
       )}
 
-      <ConfirmDialog
-        open={!!confirmAction}
-        onClose={() => setConfirmAction(null)}
-        onConfirm={handleAction}
-        loading={loadingAction}
-        title={confirmTitle}
-        description={confirmDescription}
-        confirmLabel={confirmLabel}
-        variant={confirmVariant}
-      />
+      {errorMsg && (
+        <div className="rounded-md border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-300">
+          {errorMsg}
+        </div>
+      )}
+
+      <div className="card overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead className="border-b border-border text-xs uppercase text-muted">
+            <tr>
+              <th className="px-4 py-3">Matricule</th>
+              <th className="px-4 py-3">Etudiant</th>
+              <th className="px-4 py-3">Classe</th>
+              <th className="px-4 py-3">Statut</th>
+              <th className="px-4 py-3 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {filtered.map((s) => {
+              const fullName =
+                [s.etudiant?.nom, s.etudiant?.postNom, s.etudiant?.prenom]
+                  .filter(Boolean)
+                  .join(" ") || "Sans nom";
+              const isRowBusy = busyId === s.id || isPending;
+
+              return (
+                <tr key={s.id} className="hover:bg-surface-hover/50">
+                  <td className="px-4 py-3 font-mono text-xs text-muted">
+                    {s.etudiant?.matricule ?? "-"}
+                  </td>
+                  <td className="px-4 py-3">
+                    <Link
+                      href={`${ROUTES.ADMIN.STUDENTS}/${s.id}`}
+                      className="font-medium text-foreground hover:text-primary"
+                    >
+                      {fullName}
+                    </Link>
+                    {s.etudiant?.email && (
+                      <p className="text-xs text-muted">{s.etudiant.email}</p>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-muted">
+                    {s.classe ? `${s.classe.nom} (${s.classe.code})` : "-"}
+                  </td>
+                  <td className="px-4 py-3">
+                    <StatusBadge statut={s.statut ?? undefined} />
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        disabled={isRowBusy}
+                        onClick={() =>
+                          runAction(
+                            s.id,
+                            () => approveStudent(s.id),
+                            `Inscription de ${fullName} approuvee.`,
+                          )
+                        }
+                        title="Approuver"
+                        className="btn btn-ghost p-1.5 text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-50"
+                      >
+                        <Check className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isRowBusy}
+                        onClick={() =>
+                          runAction(
+                            s.id,
+                            () => rejectStudent(s.id),
+                            `Inscription de ${fullName} rejetee.`,
+                          )
+                        }
+                        title="Rejeter"
+                        className="btn btn-ghost p-1.5 text-rose-400 hover:bg-rose-500/10 disabled:opacity-50"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isRowBusy}
+                        onClick={() =>
+                          runAction(
+                            s.id,
+                            () => resetStudentPassword(s.id),
+                            `Mot de passe reinitialise pour ${fullName}.`,
+                          )
+                        }
+                        title="Reinitialiser mot de passe"
+                        className="btn btn-ghost p-1.5 text-muted hover:bg-surface-hover hover:text-foreground disabled:opacity-50"
+                      >
+                        <KeyRound className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

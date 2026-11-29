@@ -1,8 +1,11 @@
+
 import type { Metadata } from "next";
 
 import { PageHeader } from "@/components/shared/PageHeader";
 import { StudentsTable } from "@/components/admin/StudentsTable";
 import { fetchAdminStudents } from "@/lib/api/admin";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Etudiants",

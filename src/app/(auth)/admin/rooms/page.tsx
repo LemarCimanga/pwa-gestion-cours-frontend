@@ -1,8 +1,11 @@
+
 import type { Metadata } from "next";
 
 import { PageHeader } from "@/components/shared/PageHeader";
 import { RoomsTable } from "@/components/admin/RoomsTable";
 import { fetchAdminRooms } from "@/lib/api/admin";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Salles",

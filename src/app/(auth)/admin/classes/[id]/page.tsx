@@ -1,199 +1,196 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, BookOpen, Calendar, Users } from "lucide-react";
+import { ArrowLeft, BookOpen, GraduationCap, Users } from "lucide-react";
 
 import { PageHeader } from "@/components/shared/PageHeader";
 import { EmptyState } from "@/components/shared/EmptyState";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableEmpty,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Badge } from "@/components/ui/badge";
 import { fetchAdminClasseDetail } from "@/lib/api/admin";
-import { ROUTES, INSCRIPTION_STATUS } from "@/lib/constants";
+import { ROUTES } from "@/lib/constants";
 
-interface PageProps {
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Detail classe",
+};
+
+interface ClasseDetailPageProps {
   params: Promise<{ id: string }>;
 }
 
-export const metadata: Metadata = {
-  title: "Detail de la classe",
-};
-
-export default async function ClasseDetailPage({ params }: PageProps) {
+export default async function AdminClasseDetailPage({
+  params,
+}: ClasseDetailPageProps) {
   const { id } = await params;
 
-  const classe = await fetchAdminClasseDetail(id).catch(() => notFound());
+  const classe = await fetchAdminClasseDetail(id).catch(() => null);
+
+  if (!classe) {
+    notFound();
+  }
 
   const inscriptions = classe.inscriptions ?? [];
   const cours = classe.cours ?? [];
-  const approved = inscriptions.filter((i) => i.statut === "APPROVED");
-  const pending = inscriptions.filter((i) => i.statut === "PENDING");
 
   return (
     <div className="space-y-6">
-      <Link
-        href={ROUTES.ADMIN.CLASSES}
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-muted transition-colors duration-fast hover:text-foreground"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        Retour aux classes
-      </Link>
+      <div className="flex items-center gap-2 text-sm text-muted">
+        <Link
+          href={ROUTES.ADMIN.CLASSES}
+          className="inline-flex items-center gap-1.5 hover:text-foreground"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Retour aux classes
+        </Link>
+      </div>
 
       <PageHeader
-        title={classe.nom}
-        description={`Code ${classe.code}${
+        title={`${classe.nom} (${classe.code})`}
+        description={
           classe.anneeAcademique?.libelle
-            ? ` - Annee ${classe.anneeAcademique.libelle}`
-            : ""
-        }`}
+            ? `Annee academique ${classe.anneeAcademique.libelle}`
+            : "Details de la classe, cours et etudiants inscrits."
+        }
       />
 
-      <Tabs defaultValue="students">
-        <TabsList aria-label="Sections de la classe">
-          <TabsTrigger value="students">
-            <Users className="mr-1.5 h-4 w-4" />
-            Etudiants ({inscriptions.length})
-          </TabsTrigger>
-          <TabsTrigger value="courses">
-            <BookOpen className="mr-1.5 h-4 w-4" />
-            Cours ({cours.length})
-          </TabsTrigger>
-          <TabsTrigger value="schedule">
-            <Calendar className="mr-1.5 h-4 w-4" />
-            Horaires
-          </TabsTrigger>
-        </TabsList>
-
-        {/* Onglet Etudiants */}
-        <TabsContent value="students" keepMounted>
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center gap-3">
-              <Badge variant="success">
-                {approved.length} approuve{approved.length > 1 ? "s" : ""}
-              </Badge>
-              <Badge variant="warning">
-                {pending.length} en attente
-              </Badge>
-            </div>
-
-            {inscriptions.length === 0 ? (
-              <EmptyState
-                icon={Users}
-                title="Aucun etudiant"
-                description="Les etudiants inscrits dans cette classe apparaitront ici."
-              />
-            ) : (
-              <div className="overflow-hidden rounded-md border border-border bg-surface">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Etudiant</TableHead>
-                      <TableHead>Matricule</TableHead>
-                      <TableHead>Email</TableHead>
-                      <TableHead className="text-right">Statut</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {inscriptions.map((inscription) => {
-                      const e = inscription.etudiant;
-                      const fullName = e
-                        ? [e.nom, e.postNom, e.prenom]
-                            .filter(Boolean)
-                            .join(" ")
-                            .trim()
-                        : "Inconnu";
-
-                      return (
-                        <TableRow key={inscription.id}>
-                          <TableCell className="font-medium text-foreground">
-                            {fullName}
-                          </TableCell>
-                          <TableCell className="font-mono text-muted">
-                            {e?.matricule ?? (
-                              <span className="text-subtle">-</span>
-                            )}
-                          </TableCell>
-                          <TableCell className="text-muted">
-                            {e?.email ?? (
-                              <span className="text-subtle">-</span>
-                            )}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <StatusBadge statut={inscription.statut} />
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
-            )}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="card p-5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium uppercase tracking-wider text-muted">
+              Etudiants inscrits
+            </span>
+            <Users className="h-4 w-4 text-primary" />
           </div>
-        </TabsContent>
+          <p className="mt-2 text-2xl font-bold text-foreground">
+            {inscriptions.length}
+          </p>
+        </div>
 
-        {/* Onglet Cours */}
-        <TabsContent value="courses" keepMounted>
-          {cours.length === 0 ? (
-            <EmptyState
-              icon={BookOpen}
-              title="Aucun cours"
-              description="Les cours actifs de cette classe apparaitront ici."
-            />
-          ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {cours.map((c) => (
-                <div key={c.id} className="card p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="font-mono text-xs text-muted">{c.code}</p>
-                      <h4 className="mt-1 truncate text-sm font-semibold text-foreground">
-                        {c.titre}
-                      </h4>
-                    </div>
-                    {c.isActive !== undefined && (
-                      <Badge variant={c.isActive ? "success" : "outline"}>
-                        {c.isActive ? "Actif" : "Inactif"}
-                      </Badge>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </TabsContent>
+        <div className="card p-5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium uppercase tracking-wider text-muted">
+              Cours rattaches
+            </span>
+            <BookOpen className="h-4 w-4 text-primary" />
+          </div>
+          <p className="mt-2 text-2xl font-bold text-foreground">
+            {cours.length}
+          </p>
+        </div>
+      </div>
 
-        {/* Onglet Horaires */}
-        <TabsContent value="schedule">
+      {/* Cours de la classe */}
+      <section className="space-y-3">
+        <h2 className="text-base font-semibold text-foreground">
+          Cours de la classe
+        </h2>
+        {cours.length === 0 ? (
           <EmptyState
-            icon={Calendar}
-            title="Horaires a venir"
-            description="La gestion des horaires sera disponible dans une prochaine etape."
+            icon={BookOpen}
+            title="Aucun cours"
+            description="Aucun cours n'est encore associe a cette classe."
           />
-        </TabsContent>
-      </Tabs>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {cours.map((c) => (
+              <div key={c.id} className="card p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-xs text-muted">{c.code}</span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                      c.isActive !== false
+                        ? "bg-emerald-500/15 text-emerald-400"
+                        : "bg-zinc-500/15 text-zinc-400"
+                    }`}
+                  >
+                    {c.isActive !== false ? "Actif" : "Inactif"}
+                  </span>
+                </div>
+                <p className="mt-2 font-medium text-foreground">{c.titre}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Etudiants inscrits */}
+      <section className="space-y-3">
+        <h2 className="text-base font-semibold text-foreground">
+          Etudiants inscrits
+        </h2>
+        {inscriptions.length === 0 ? (
+          <EmptyState
+            icon={GraduationCap}
+            title="Aucun etudiant"
+            description="Aucun etudiant n'est inscrit dans cette classe pour le moment."
+          />
+        ) : (
+          <div className="card overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-border text-xs uppercase text-muted">
+                <tr>
+                  <th className="px-4 py-3">Matricule</th>
+                  <th className="px-4 py-3">Nom complet</th>
+                  <th className="px-4 py-3">Email</th>
+                  <th className="px-4 py-3">Statut</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {inscriptions.map((inscription) => {
+                  const fullName = [
+                    inscription.etudiant?.nom,
+                    inscription.etudiant?.postNom,
+                    inscription.etudiant?.prenom,
+                  ]
+                    .filter(Boolean)
+                    .join(" ");
+
+                  return (
+                    <tr key={inscription.id} className="hover:bg-surface-hover/50">
+                      <td className="px-4 py-3 font-mono text-xs text-muted">
+                        {inscription.etudiant?.matricule ?? "-"}
+                      </td>
+                      <td className="px-4 py-3 font-medium text-foreground">
+                        {fullName || "-"}
+                      </td>
+                      <td className="px-4 py-3 text-muted">
+                        {inscription.etudiant?.email ?? "-"}
+                      </td>
+                      <td className="px-4 py-3">
+                        <StatusBadge statut={inscription.statut ?? undefined} />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </div>
   );
 }
 
-// ---------- Sous-composant ----------
-
 function StatusBadge({ statut }: { statut?: string }) {
-  if (statut === INSCRIPTION_STATUS.APPROVED) {
-    return <Badge variant="success">Approuve</Badge>;
+  const normalized = (statut ?? "").toUpperCase();
+
+  if (normalized === "APPROVED" || normalized === "VALIDE") {
+    return (
+      <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-400">
+        Approuve
+      </span>
+    );
   }
-  if (statut === INSCRIPTION_STATUS.PENDING) {
-    return <Badge variant="warning">En attente</Badge>;
+  if (normalized === "REJECTED" || normalized === "REJETE") {
+    return (
+      <span className="rounded-full bg-rose-500/15 px-2.5 py-0.5 text-xs font-medium text-rose-400">
+        Rejete
+      </span>
+    );
   }
-  if (statut === INSCRIPTION_STATUS.REJECTED) {
-    return <Badge variant="danger">Rejete</Badge>;
-  }
-  return <Badge variant="outline">-</Badge>;
+  return (
+    <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-400">
+      {statut ?? "En attente"}
+    </span>
+  );
 }

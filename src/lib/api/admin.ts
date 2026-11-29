@@ -1,6 +1,46 @@
 import { z } from "zod";
 
-import { apiFetch } from "@/lib/api/client";
+import { apiFetch, apiFetchBlob } from "@/lib/api/client";
+
+// ---------- Helpers de normalisation & validation souple ----------
+
+function normalizeListPayload(raw: unknown): { data: unknown[] } {
+  if (Array.isArray(raw)) {
+    return { data: raw };
+  }
+  if (raw && typeof raw === "object" && "data" in raw) {
+    const obj = raw as { data?: unknown };
+    if (Array.isArray(obj.data)) {
+      return { data: obj.data };
+    }
+    if (obj.data && typeof obj.data === "object" && "items" in obj.data) {
+      const nested = obj.data as { items?: unknown };
+      if (Array.isArray(nested.items)) {
+        return { data: nested.items };
+      }
+    }
+  }
+  return { data: [] };
+}
+
+function parseListWithSchema<T>(
+  schema: z.ZodType<{ success?: boolean | null; data: T[] }>,
+  raw: unknown,
+  label: string,
+): T[] {
+  const normalized = normalizeListPayload(raw);
+  const result = schema.safeParse(normalized);
+  if (!result.success) {
+    console.error(
+      `[admin.ts] Validation Zod echouee sur ${label}:`,
+      result.error.flatten(),
+      "Payload brut:",
+      raw,
+    );
+    return [];
+  }
+  return result.data.data;
+}
 
 // ---------- Schemas ----------
 
@@ -8,18 +48,20 @@ const classeSchema = z.object({
   id: z.string(),
   nom: z.string(),
   code: z.string(),
-  anneeAcademiqueId: z.string().optional(),
+  anneeAcademiqueId: z.string().nullable().optional(),
   anneeAcademique: z
     .object({
-      id: z.string().optional(),
-      libelle: z.string().optional(),
+      id: z.string().nullable().optional(),
+      libelle: z.string().nullable().optional(),
     })
+    .nullable()
     .optional(),
   _count: z
     .object({
-      inscriptions: z.number().optional(),
-      cours: z.number().optional(),
+      inscriptions: z.number().nullable().optional(),
+      cours: z.number().nullable().optional(),
     })
+    .nullable()
     .optional(),
 });
 
@@ -28,19 +70,21 @@ const classeDetailSchema = classeSchema.extend({
     .array(
       z.object({
         id: z.string(),
-        statut: z.enum(["PENDING", "APPROVED", "REJECTED"]).optional(),
+        statut: z.string().nullable().optional(),
         etudiant: z
           .object({
-            nom: z.string().optional(),
-            postNom: z.string().optional(),
-            prenom: z.string().optional(),
-            email: z.string().optional(),
-            matricule: z.string().optional(),
-            telephone: z.string().optional(),
+            nom: z.string().nullable().optional(),
+            postNom: z.string().nullable().optional(),
+            prenom: z.string().nullable().optional(),
+            email: z.string().nullable().optional(),
+            matricule: z.string().nullable().optional(),
+            telephone: z.string().nullable().optional(),
           })
+          .nullable()
           .optional(),
       }),
     )
+    .nullable()
     .optional(),
   cours: z
     .array(
@@ -48,40 +92,42 @@ const classeDetailSchema = classeSchema.extend({
         id: z.string(),
         titre: z.string(),
         code: z.string(),
-        isActive: z.boolean().optional(),
+        isActive: z.boolean().nullable().optional(),
       }),
     )
+    .nullable()
     .optional(),
 });
 
 const classesResponseSchema = z.object({
-  success: z.boolean().optional(),
+  success: z.boolean().nullable().optional(),
   data: z.array(classeSchema),
 });
 
 const classeDetailResponseSchema = z.object({
-  success: z.boolean().optional(),
+  success: z.boolean().nullable().optional(),
   data: classeDetailSchema,
 });
 
 const classeResponseSchema = z.object({
-  success: z.boolean().optional(),
+  success: z.boolean().nullable().optional(),
   data: classeSchema,
 });
 
 const inscriptionSchema = z.object({
   id: z.string(),
-  statut: z.enum(["PENDING", "APPROVED", "REJECTED"]).optional(),
-  createdAt: z.string().optional(),
+  statut: z.string().nullable().optional(),
+  createdAt: z.string().nullable().optional(),
   etudiant: z
     .object({
-      nom: z.string().optional(),
-      postNom: z.string().optional(),
-      prenom: z.string().optional(),
-      email: z.string().optional(),
-      telephone: z.string().optional(),
-      matricule: z.string().optional(),
+      nom: z.string().nullable().optional(),
+      postNom: z.string().nullable().optional(),
+      prenom: z.string().nullable().optional(),
+      email: z.string().nullable().optional(),
+      telephone: z.string().nullable().optional(),
+      matricule: z.string().nullable().optional(),
     })
+    .nullable()
     .optional(),
   classe: z
     .object({
@@ -89,11 +135,12 @@ const inscriptionSchema = z.object({
       nom: z.string(),
       code: z.string(),
     })
+    .nullable()
     .optional(),
 });
 
 const studentsResponseSchema = z.object({
-  success: z.boolean().optional(),
+  success: z.boolean().nullable().optional(),
   data: z.array(inscriptionSchema),
 });
 
@@ -102,23 +149,24 @@ const coursSchema = z.object({
   titre: z.string(),
   code: z.string(),
   description: z.string().nullable().optional(),
-  volumeHoraire: z.number().optional(),
-  isActive: z.boolean().optional(),
+  volumeHoraire: z.number().nullable().optional(),
+  isActive: z.boolean().nullable().optional(),
   classe: z
     .object({
       id: z.string(),
       nom: z.string(),
     })
+    .nullable()
     .optional(),
 });
 
 const coursesResponseSchema = z.object({
-  success: z.boolean().optional(),
+  success: z.boolean().nullable().optional(),
   data: z.array(coursSchema),
 });
 
 const courseResponseSchema = z.object({
-  success: z.boolean().optional(),
+  success: z.boolean().nullable().optional(),
   data: coursSchema,
 });
 
@@ -131,12 +179,12 @@ const roomSchema = z.object({
 });
 
 const roomsResponseSchema = z.object({
-  success: z.boolean().optional(),
+  success: z.boolean().nullable().optional(),
   data: z.array(roomSchema),
 });
 
 const roomResponseSchema = z.object({
-  success: z.boolean().optional(),
+  success: z.boolean().nullable().optional(),
   data: roomSchema,
 });
 
@@ -157,24 +205,27 @@ const scheduleSchema = z.object({
           id: z.string(),
           nom: z.string(),
         })
+        .nullable()
         .optional(),
     })
+    .nullable()
     .optional(),
   salle: z
     .object({
       id: z.string(),
       nom: z.string(),
     })
+    .nullable()
     .optional(),
 });
 
 const schedulesResponseSchema = z.object({
-  success: z.boolean().optional(),
+  success: z.boolean().nullable().optional(),
   data: z.array(scheduleSchema),
 });
 
 const scheduleResponseSchema = z.object({
-  success: z.boolean().optional(),
+  success: z.boolean().nullable().optional(),
   data: scheduleSchema,
 });
 
@@ -182,21 +233,21 @@ const scheduleResponseSchema = z.object({
 
 const studentGradeRowSchema = z.object({
   inscriptionId: z.string(),
-  matricule: z.string().optional(),
+  matricule: z.string().nullable().optional(),
   nom: z.string(),
-  prenom: z.string().optional(),
+  prenom: z.string().nullable().optional(),
   valeur: z.number().nullable().optional(),
   commentaire: z.string().nullable().optional(),
-  isVisibleToStudent: z.boolean().optional(),
+  isVisibleToStudent: z.boolean().nullable().optional(),
   expiresAt: z.string().nullable().optional(),
 });
 
 const gradeEvaluationSchema = z.object({
   id: z.string(),
   titre: z.string(),
-  type: z.string().optional(),
-  bareme: z.number().default(20),
-  coursId: z.string().optional(),
+  type: z.string().nullable().optional(),
+  bareme: z.number().nullable(),
+  coursId: z.string().nullable().optional(),
   cours: z
     .object({
       id: z.string(),
@@ -207,21 +258,23 @@ const gradeEvaluationSchema = z.object({
           id: z.string(),
           nom: z.string(),
         })
+        .nullable()
         .optional(),
     })
+    .nullable()
     .optional(),
-  visibilityDurationHours: z.number().default(24),
+  visibilityDurationHours: z.number().nullable(),
   publishedAt: z.string().nullable().optional(),
-  notes: z.array(studentGradeRowSchema).optional(),
+  notes: z.array(studentGradeRowSchema).nullable().optional(),
 });
 
 const gradeEvaluationsResponseSchema = z.object({
-  success: z.boolean().optional(),
+  success: z.boolean().nullable().optional(),
   data: z.array(gradeEvaluationSchema),
 });
 
 const gradeEvaluationResponseSchema = z.object({
-  success: z.boolean().optional(),
+  success: z.boolean().nullable().optional(),
   data: gradeEvaluationSchema,
 });
 
@@ -231,23 +284,24 @@ const attendanceSessionSchema = z.object({
   id: z.string(),
   dateSeance: z.string(),
   theme: z.string().nullable().optional(),
-  coursId: z.string().optional(),
+  coursId: z.string().nullable().optional(),
   cours: z
     .object({
       id: z.string(),
       titre: z.string(),
       code: z.string(),
     })
+    .nullable()
     .optional(),
 });
 
 const attendanceSessionsResponseSchema = z.object({
-  success: z.boolean().optional(),
+  success: z.boolean().nullable().optional(),
   data: z.array(attendanceSessionSchema),
 });
 
 const attendanceSessionResponseSchema = z.object({
-  success: z.boolean().optional(),
+  success: z.boolean().nullable().optional(),
   data: attendanceSessionSchema,
 });
 
@@ -267,16 +321,22 @@ export type AdminAttendanceSession = z.infer<typeof attendanceSessionSchema>;
 
 export async function fetchAdminClasses(): Promise<AdminClasse[]> {
   const raw = await apiFetch<unknown>("/admin/classes");
-  const parsed = classesResponseSchema.parse(raw);
-  return parsed.data;
+  return parseListWithSchema(classesResponseSchema, raw, "fetchAdminClasses");
 }
 
 export async function fetchAdminClasseDetail(
   id: string,
 ): Promise<AdminClasseDetail> {
   const raw = await apiFetch<unknown>(`/admin/classes/${id}`);
-  const parsed = classeDetailResponseSchema.parse(raw);
-  return parsed.data;
+  const parsed = classeDetailResponseSchema.safeParse(raw);
+  if (!parsed.success) {
+    console.error(
+      "[admin.ts] Validation Zod echouee sur fetchAdminClasseDetail:",
+      parsed.error.flatten(),
+      raw,
+    );
+  }
+  return classeDetailResponseSchema.parse(raw).data;
 }
 
 export interface CreateClasseInput {
@@ -300,8 +360,7 @@ export async function createAdminClasse(
 
 export async function fetchAdminStudents(): Promise<Inscription[]> {
   const raw = await apiFetch<unknown>("/admin/students");
-  const parsed = studentsResponseSchema.parse(raw);
-  return parsed.data;
+  return parseListWithSchema(studentsResponseSchema, raw, "fetchAdminStudents");
 }
 
 export async function approveStudent(id: string): Promise<void> {
@@ -322,8 +381,7 @@ export async function resetStudentPassword(id: string): Promise<void> {
 
 export async function fetchAdminCourses(): Promise<AdminCourse[]> {
   const raw = await apiFetch<unknown>("/admin/courses");
-  const parsed = coursesResponseSchema.parse(raw);
-  return parsed.data;
+  return parseListWithSchema(coursesResponseSchema, raw, "fetchAdminCourses");
 }
 
 export async function toggleAdminCourse(
@@ -359,8 +417,7 @@ export async function createAdminCourse(
 
 export async function fetchAdminRooms(): Promise<AdminRoom[]> {
   const raw = await apiFetch<unknown>("/admin/rooms");
-  const parsed = roomsResponseSchema.parse(raw);
-  return parsed.data;
+  return parseListWithSchema(roomsResponseSchema, raw, "fetchAdminRooms");
 }
 
 export interface CreateRoomInput {
@@ -387,8 +444,7 @@ export async function deleteAdminRoom(id: string): Promise<void> {
 
 export async function fetchAdminSchedules(): Promise<AdminSchedule[]> {
   const raw = await apiFetch<unknown>("/admin/schedules");
-  const parsed = schedulesResponseSchema.parse(raw);
-  return parsed.data;
+  return parseListWithSchema(schedulesResponseSchema, raw, "fetchAdminSchedules");
 }
 
 export interface CreateScheduleInput {
@@ -435,8 +491,11 @@ export interface PublishGradeInput {
 
 export async function fetchAdminGrades(): Promise<AdminGradeEvaluation[]> {
   const raw = await apiFetch<unknown>("/admin/grades");
-  const parsed = gradeEvaluationsResponseSchema.parse(raw);
-  return parsed.data;
+  return parseListWithSchema(
+    gradeEvaluationsResponseSchema,
+    raw,
+    "fetchAdminGrades",
+  );
 }
 
 export async function fetchAdminGradeDetail(
@@ -486,8 +545,11 @@ export interface MarkAttendanceInput {
 
 export async function fetchAdminAttendances(): Promise<AdminAttendanceSession[]> {
   const raw = await apiFetch<unknown>("/admin/attendances");
-  const parsed = attendanceSessionsResponseSchema.parse(raw);
-  return parsed.data;
+  return parseListWithSchema(
+    attendanceSessionsResponseSchema,
+    raw,
+    "fetchAdminAttendances",
+  );
 }
 
 export async function createAttendance(
@@ -525,14 +587,7 @@ export async function markAdminAttendance(
 }
 
 export async function downloadAttendancePdf(sessionId: string): Promise<Blob> {
-  const res = await fetch(`/api/admin/attendances/${sessionId}/pdf`, {
-    method: "GET",
-    credentials: "include",
-  });
-  if (!res.ok) {
-    throw new Error("Impossible de télécharger le PDF des présences.");
-  }
-  return res.blob();
+  return apiFetchBlob(`/admin/attendances/${sessionId}/pdf`);
 }
 
 export async function downloadAdminAttendancePdf(
@@ -580,19 +635,20 @@ const academicYearSchema = z.object({
   libelle: z.string(),
   dateDebut: z.string().nullable().optional(),
   dateFin: z.string().nullable().optional(),
-  isActive: z.boolean().optional(),
-  isClosed: z.boolean().optional(),
-  statut: z.string().optional(),
+  isActive: z.boolean().nullable().optional(),
+  isClosed: z.boolean().nullable().optional(),
+  statut: z.string().nullable().optional(),
   _count: z
     .object({
-      classes: z.number().optional(),
-      inscriptions: z.number().optional(),
+      classes: z.number().nullable().optional(),
+      inscriptions: z.number().nullable().optional(),
     })
+    .nullable()
     .optional(),
 });
 
 const academicYearsResponseSchema = z.object({
-  success: z.boolean().optional(),
+  success: z.boolean().nullable().optional(),
   data: z.array(academicYearSchema),
 });
 
@@ -600,8 +656,11 @@ export type AdminAcademicYear = z.infer<typeof academicYearSchema>;
 
 export async function fetchAdminYears(): Promise<AdminAcademicYear[]> {
   const raw = await apiFetch<unknown>("/admin/years");
-  const parsed = academicYearsResponseSchema.parse(raw);
-  return parsed.data;
+  return parseListWithSchema(
+    academicYearsResponseSchema,
+    raw,
+    "fetchAdminYears",
+  );
 }
 
 export async function closeYear(yearId: string): Promise<void> {
@@ -624,14 +683,14 @@ const auditLogItemSchema = z.object({
 });
 
 const auditLogsResponseSchema = z.object({
-  success: z.boolean().optional(),
+  success: z.boolean().nullable().optional(),
   data: z.union([
     z.array(auditLogItemSchema),
     z.object({
       items: z.array(auditLogItemSchema),
-      total: z.number().optional(),
-      page: z.number().optional(),
-      pageSize: z.number().optional(),
+      total: z.number().nullable().optional(),
+      page: z.number().nullable().optional(),
+      pageSize: z.number().nullable().optional(),
     }),
   ]),
 });
@@ -692,24 +751,25 @@ const adminTpSchema = z.object({
   ressourceUrl: z.string().nullable().optional(),
   ressourceNomFichier: z.string().nullable().optional(),
   ressourcePdfBase64: z.string().nullable().optional(),
-  coursId: z.string().optional(),
+  coursId: z.string().nullable().optional(),
   cours: z
     .object({
       id: z.string(),
       titre: z.string(),
       code: z.string(),
     })
+    .nullable()
     .optional(),
-  createdAt: z.string().optional(),
+  createdAt: z.string().nullable().optional(),
 });
 
 const adminTpsResponseSchema = z.object({
-  success: z.boolean().optional(),
+  success: z.boolean().nullable().optional(),
   data: z.array(adminTpSchema),
 });
 
 const adminTpResponseSchema = z.object({
-  success: z.boolean().optional(),
+  success: z.boolean().nullable().optional(),
   data: adminTpSchema,
 });
 
@@ -725,25 +785,26 @@ const adminQuizSchema = z.object({
   description: z.string().nullable().optional(),
   dureeMinutes: z.number().nullable().optional(),
   bareme: z.number().nullable().optional(),
-  coursId: z.string().optional(),
+  coursId: z.string().nullable().optional(),
   cours: z
     .object({
       id: z.string(),
       titre: z.string(),
       code: z.string(),
     })
+    .nullable()
     .optional(),
-  questionsCount: z.number().optional(),
-  createdAt: z.string().optional(),
+  questionsCount: z.number().nullable().optional(),
+  createdAt: z.string().nullable().optional(),
 });
 
 const adminQuizzesResponseSchema = z.object({
-  success: z.boolean().optional(),
+  success: z.boolean().nullable().optional(),
   data: z.array(adminQuizSchema),
 });
 
 const adminQuizResponseSchema = z.object({
-  success: z.boolean().optional(),
+  success: z.boolean().nullable().optional(),
   data: adminQuizSchema,
 });
 
@@ -787,8 +848,7 @@ export function fileToDataUrl(file: File): Promise<string> {
 
 export async function fetchAdminTps(): Promise<AdminTp[]> {
   const raw = await apiFetch<unknown>("/admin/tps").catch(() => ({ data: [] }));
-  const parsed = adminTpsResponseSchema.safeParse(raw);
-  return parsed.success ? parsed.data.data : [];
+  return parseListWithSchema(adminTpsResponseSchema, raw, "fetchAdminTps");
 }
 
 export async function createAdminTp(input: CreateAdminTpInput): Promise<AdminTp> {
@@ -804,8 +864,11 @@ export async function fetchAdminQuizzes(): Promise<AdminQuiz[]> {
   const raw = await apiFetch<unknown>("/admin/quizzes").catch(() => ({
     data: [],
   }));
-  const parsed = adminQuizzesResponseSchema.safeParse(raw);
-  return parsed.success ? parsed.data.data : [];
+  return parseListWithSchema(
+    adminQuizzesResponseSchema,
+    raw,
+    "fetchAdminQuizzes",
+  );
 }
 
 export async function createAdminQuiz(

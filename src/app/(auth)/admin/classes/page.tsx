@@ -9,12 +9,13 @@ import { fetchAdminClasses } from "@/lib/api/admin";
 import { fetchYears } from "@/lib/api/public";
 import { ROUTES } from "@/lib/constants";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Classes",
 };
 
 export default async function AdminClassesPage() {
-  // Fetch parallelise cote serveur (RSC)
   const [classes, years] = await Promise.all([
     fetchAdminClasses().catch(() => []),
     fetchYears().catch(() => []),

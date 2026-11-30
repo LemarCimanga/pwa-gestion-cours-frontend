@@ -5,7 +5,13 @@ import { ArrowLeft, BookOpen, GraduationCap, Users } from "lucide-react";
 
 import { PageHeader } from "@/components/shared/PageHeader";
 import { EmptyState } from "@/components/shared/EmptyState";
-import { fetchAdminClasseDetail } from "@/lib/api/admin";
+import { StatusBadge } from "@/components/shared/StatusBadge";
+import { Badge } from "@/components/ui/badge";
+import { ApiError } from "@/lib/api/client";
+import {
+  fetchAdminClasseDetail,
+  type AdminClasseDetail,
+} from "@/lib/api/admin";
 import { ROUTES } from "@/lib/constants";
 
 export const dynamic = "force-dynamic";
@@ -23,10 +29,44 @@ export default async function AdminClasseDetailPage({
 }: ClasseDetailPageProps) {
   const { id } = await params;
 
-  const classe = await fetchAdminClasseDetail(id).catch(() => null);
+  let classe: AdminClasseDetail | null = null;
+  let loadError: string | null = null;
 
-  if (!classe) {
-    notFound();
+  try {
+    classe = await fetchAdminClasseDetail(id);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
+      notFound();
+    }
+    loadError =
+      err instanceof Error
+        ? err.message
+        : "Impossible de charger les details de cette classe.";
+  }
+
+  if (loadError || !classe) {
+    return (
+      <div className="space-y-6">
+        <div className="flex items-center gap-2 text-sm text-muted">
+          <Link
+            href={ROUTES.ADMIN.CLASSES}
+            className="inline-flex items-center gap-1.5 hover:text-foreground"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Retour aux classes
+          </Link>
+        </div>
+
+        <PageHeader
+          title="Detail classe"
+          description="Impossible de charger les informations de la classe."
+        />
+
+        <div className="rounded-md border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-300">
+          {loadError ?? "Erreur inconnue lors du chargement."}
+        </div>
+      </div>
+    );
   }
 
   const inscriptions = classe.inscriptions ?? [];
@@ -79,7 +119,6 @@ export default async function AdminClasseDetailPage({
         </div>
       </div>
 
-      {/* Cours de la classe */}
       <section className="space-y-3">
         <h2 className="text-base font-semibold text-foreground">
           Cours de la classe
@@ -95,16 +134,12 @@ export default async function AdminClasseDetailPage({
             {cours.map((c) => (
               <div key={c.id} className="card p-4">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs text-muted">{c.code}</span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                      c.isActive !== false
-                        ? "bg-emerald-500/15 text-emerald-400"
-                        : "bg-zinc-500/15 text-zinc-400"
-                    }`}
-                  >
-                    {c.isActive !== false ? "Actif" : "Inactif"}
+                  <span className="font-mono text-xs text-muted">
+                    {c.code ?? "-"}
                   </span>
+                  <Badge variant={c.isActive !== false ? "success" : "outline"}>
+                    {c.isActive !== false ? "Actif" : "Inactif"}
+                  </Badge>
                 </div>
                 <p className="mt-2 font-medium text-foreground">{c.titre}</p>
               </div>
@@ -113,7 +148,6 @@ export default async function AdminClasseDetailPage({
         )}
       </section>
 
-      {/* Etudiants inscrits */}
       <section className="space-y-3">
         <h2 className="text-base font-semibold text-foreground">
           Etudiants inscrits
@@ -146,7 +180,10 @@ export default async function AdminClasseDetailPage({
                     .join(" ");
 
                   return (
-                    <tr key={inscription.id} className="hover:bg-surface-hover/50">
+                    <tr
+                      key={inscription.id}
+                      className="hover:bg-surface-hover/50"
+                    >
                       <td className="px-4 py-3 font-mono text-xs text-muted">
                         {inscription.etudiant?.matricule ?? "-"}
                       </td>
@@ -168,29 +205,5 @@ export default async function AdminClasseDetailPage({
         )}
       </section>
     </div>
-  );
-}
-
-function StatusBadge({ statut }: { statut?: string }) {
-  const normalized = (statut ?? "").toUpperCase();
-
-  if (normalized === "APPROVED" || normalized === "VALIDE") {
-    return (
-      <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-400">
-        Approuve
-      </span>
-    );
-  }
-  if (normalized === "REJECTED" || normalized === "REJETE") {
-    return (
-      <span className="rounded-full bg-rose-500/15 px-2.5 py-0.5 text-xs font-medium text-rose-400">
-        Rejete
-      </span>
-    );
-  }
-  return (
-    <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-400">
-      {statut ?? "En attente"}
-    </span>
   );
 }

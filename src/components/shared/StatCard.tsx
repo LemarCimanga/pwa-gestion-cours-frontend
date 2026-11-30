@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { cn } from "@/lib/utils/cn";
 
 interface StatCardProps {
@@ -8,7 +9,15 @@ interface StatCardProps {
     value: number;
     label: string;
   };
-  variant?: "default" | "primary" | "accent" | "success" | "warning" | "danger" | "info";
+  variant?:
+    | "default"
+    | "primary"
+    | "accent"
+    | "success"
+    | "warning"
+    | "danger"
+    | "info";
+  href?: string;
   className?: string;
 }
 
@@ -31,17 +40,21 @@ export function StatCard({
   icon: Icon,
   trend,
   variant = "default",
+  href,
   className,
 }: StatCardProps) {
   const styles = VARIANT_STYLES[variant];
 
-  return (
-    <div
-      className={cn(
-        "rounded-md border border-border bg-surface p-5 transition-all duration-base ease-out hover:shadow-md",
-        className,
-      )}
-    >
+  const baseClassName = cn(
+    "group relative block overflow-hidden rounded-md border border-border bg-surface p-5",
+    "transition-all duration-base ease-out",
+    "hover:shadow-md hover:-translate-y-0.5 hover:border-primary/40 hover:bg-surface-hover/50",
+    "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+    className,
+  );
+
+  const content = (
+    <>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs font-medium uppercase tracking-wider text-muted">
@@ -68,7 +81,7 @@ export function StatCard({
         {Icon && (
           <div
             className={cn(
-              "flex h-10 w-10 shrink-0 items-center justify-center rounded-md",
+              "flex h-10 w-10 shrink-0 items-center justify-center rounded-md transition-transform duration-base ease-out group-hover:scale-105",
               styles.bg,
               styles.text,
             )}
@@ -77,6 +90,29 @@ export function StatCard({
           </div>
         )}
       </div>
-    </div>
+      <div
+        aria-hidden="true"
+        className={cn(
+          "pointer-events-none absolute inset-x-0 bottom-0 h-0.5 origin-left scale-x-0 transition-transform duration-base ease-out group-hover:scale-x-100",
+          variant === "primary" && "bg-primary",
+          variant === "accent" && "bg-accent",
+          variant === "success" && "bg-success",
+          variant === "warning" && "bg-warning",
+          variant === "danger" && "bg-danger",
+          variant === "info" && "bg-info",
+          variant === "default" && "bg-border",
+        )}
+      />
+    </>
   );
+
+  if (href) {
+    return (
+      <Link href={href} className={baseClassName}>
+        {content}
+      </Link>
+    );
+  }
+
+  return <div className={baseClassName}>{content}</div>;
 }

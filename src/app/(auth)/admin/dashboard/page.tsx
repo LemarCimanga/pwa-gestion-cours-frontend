@@ -19,6 +19,8 @@ import {
 } from "@/lib/api/admin";
 import { ROUTES } from "@/lib/constants";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Tableau de bord",
 };
@@ -59,35 +61,37 @@ export default async function AdminDashboardPage() {
         description="Vue d'ensemble de votre cabinet academique."
       />
 
-      {/* Stats */}
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           label="Etudiants approuves"
           value={activeStudents}
           icon={Users}
           variant="primary"
+          href={ROUTES.ADMIN.STUDENTS}
         />
         <StatCard
           label="En attente"
           value={pendingStudents}
           icon={ClipboardCheck}
           variant="warning"
+          href={ROUTES.ADMIN.STUDENTS}
         />
         <StatCard
           label="Classes"
           value={classes.length}
           icon={School}
           variant="info"
+          href={ROUTES.ADMIN.CLASSES}
         />
         <StatCard
           label="Cours"
           value={courses.length}
           icon={BookOpen}
           variant="success"
+          href={ROUTES.ADMIN.COURSES}
         />
       </section>
 
-      {/* Inscriptions en attente */}
       <section>
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-foreground">
@@ -95,7 +99,7 @@ export default async function AdminDashboardPage() {
           </h2>
           <Link
             href={ROUTES.ADMIN.STUDENTS}
-            className="text-sm font-medium text-primary hover:underline"
+            className="text-sm font-medium text-primary underline-offset-4 hover:underline"
           >
             Voir tout
           </Link>
@@ -110,14 +114,14 @@ export default async function AdminDashboardPage() {
         ) : (
           <div className="rounded-md border border-border bg-surface">
             <p className="p-4 text-sm text-muted">
-              {pendingStudents} inscription
+              <strong className="text-foreground">{pendingStudents}</strong>{" "}
+              inscription
               {pendingStudents > 1 ? "s" : ""} en attente de validation.
             </p>
           </div>
         )}
       </section>
 
-      {/* Raccourcis */}
       <section>
         <h2 className="mb-4 text-lg font-semibold text-foreground">
           Raccourcis

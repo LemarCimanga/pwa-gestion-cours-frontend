@@ -46,13 +46,34 @@ const serwist = new Serwist({
   runtimeCaching: [
     {
       matcher({ request, url }) {
+        if (request.method !== "GET") {
+          return true;
+        }
         return (
           isExcludedRoute(url.pathname) || isNextInternalRequest(request)
         );
       },
 
       handler: async ({ request }) => {
-        return fetch(request);
+        try {
+          return await fetch(request);
+        } catch {
+          if (request.mode === "navigate") {
+            const cachedOffline = await caches.match("/offline");
+            if (cachedOffline) {
+              return cachedOffline;
+            }
+          }
+
+          return new Response(
+            JSON.stringify({ message: "Service indisponible" }),
+            {
+              status: 503,
+              statusText: "Service Unavailable",
+              headers: { "Content-Type": "application/json; charset=utf-8" },
+            },
+          );
+        }
       },
     },
 

@@ -1,6 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-
 const PUBLIC_PATHS = [
   "/login",
   "/register",
@@ -40,7 +39,6 @@ export function middleware(request: NextRequest) {
     request.cookies.has("access_token") ||
     request.cookies.has("refresh_token");
 
-
   if (isPublicPath(pathname)) {
     return NextResponse.next();
   }
@@ -57,7 +55,6 @@ export function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-   
     "/((?!_next/static|_next/image|favicon.ico|icons|logo|manifest\\.webmanifest|manifest\\.json|sw\\.js|swe-worker-.*\\.js|workbox-.*\\.js|api).*)",
   ],
 };

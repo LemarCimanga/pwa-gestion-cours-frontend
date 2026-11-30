@@ -13,18 +13,59 @@ declare global {
 
 declare const self: ServiceWorkerGlobalScope;
 
+const isExcludedRoute = (pathname: string): boolean => {
+  const excludedPrefixes = [
+    "/admin",
+    "/student",
+    "/api",
+    "/login",
+    "/register",
+    "/forgot-password",
+    "/reset-password",
+  ];
+
+  return excludedPrefixes.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+};
+
+const isNextInternalRequest = (request: Request): boolean => {
+  return (
+    request.headers.get("RSC") === "1" ||
+    request.headers.get("Next-Router-Prefetch") === "1" ||
+    request.headers.has("Next-Router-State-Tree")
+  );
+};
+
 const serwist = new Serwist({
-  precacheEntries: self.__SW_MANIFEST,
+  precacheEntries: self.__SW_MANIFEST ?? [],
   skipWaiting: true,
   clientsClaim: true,
-  navigationPreload: true,
-  runtimeCaching: defaultCache,
+  navigationPreload: false,
+
+  runtimeCaching: [
+    {
+      matcher({ request, url }) {
+        return (
+          isExcludedRoute(url.pathname) || isNextInternalRequest(request)
+        );
+      },
+
+      handler: async ({ request }) => {
+        return fetch(request);
+      },
+    },
+
+    ...defaultCache,
+  ],
+
   fallbacks: {
     entries: [
       {
         url: "/offline",
         matcher({ request }) {
-          return request.destination === "document";
+          const { pathname } = new URL(request.url);
+          return request.destination === "document" && !isExcludedRoute(pathname);
         },
       },
     ],

@@ -41,7 +41,8 @@ const STATUT_META: Record<
   PENDING: {
     label: "En attente",
     emptyText: "Aucun etudiant en attente dans cette classe.",
-    badgeClass: "border-amber-500/30 bg-amber-500/10 text-amber-300",
+    badgeClass:
+      "border-amber-500/30 bg-amber-500/10 text-amber-300",
     Icon: Clock,
   },
   APPROVED: {
@@ -54,7 +55,8 @@ const STATUT_META: Record<
   REJECTED: {
     label: "Rejetes",
     emptyText: "Aucun etudiant rejete dans cette classe.",
-    badgeClass: "border-rose-500/30 bg-rose-500/10 text-rose-300",
+    badgeClass:
+      "border-rose-500/30 bg-rose-500/10 text-rose-300",
     Icon: XCircle,
   },
 };
@@ -296,7 +298,10 @@ export function StudentsTable({ students }: StudentsTableProps) {
       ) : (
         <div className="space-y-6">
           {groupedByClass.map((group) => (
-            <section key={group.key} className="card space-y-5 p-4 sm:p-5">
+            <section
+              key={group.key}
+              className="card space-y-5 p-4 sm:p-5"
+            >
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
                 <div className="flex items-center gap-2.5">
                   <div className="flex h-9 w-9 items-center justify-center rounded-md bg-primary/10 text-primary">

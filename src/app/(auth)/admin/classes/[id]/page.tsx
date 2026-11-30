@@ -1,12 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, BookOpen, GraduationCap, Users } from "lucide-react";
+import {
+  ArrowLeft,
+  BookOpen,
+  CalendarClock,
+  DoorOpen,
+  Users,
+} from "lucide-react";
 
 import { PageHeader } from "@/components/shared/PageHeader";
 import { EmptyState } from "@/components/shared/EmptyState";
-import { StatusBadge } from "@/components/shared/StatusBadge";
-import { Badge } from "@/components/ui/badge";
 import { ApiError } from "@/lib/api/client";
 import {
   fetchAdminClasseDetail,
@@ -18,6 +22,16 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Detail classe",
+};
+
+const JOURS_SEMAINE: Record<number, string> = {
+  1: "Lundi",
+  2: "Mardi",
+  3: "Mercredi",
+  4: "Jeudi",
+  5: "Vendredi",
+  6: "Samedi",
+  7: "Dimanche",
 };
 
 interface ClasseDetailPageProps {
@@ -69,8 +83,10 @@ export default async function AdminClasseDetailPage({
     );
   }
 
-  const inscriptions = classe.inscriptions ?? [];
+  const studentsCount =
+    classe._count?.inscriptions ?? classe.inscriptions?.length ?? 0;
   const cours = classe.cours ?? [];
+  const horaires = classe.horaires ?? [];
 
   return (
     <div className="space-y-6">
@@ -89,11 +105,11 @@ export default async function AdminClasseDetailPage({
         description={
           classe.anneeAcademique?.libelle
             ? `Annee academique ${classe.anneeAcademique.libelle}`
-            : "Details de la classe, cours et etudiants inscrits."
+            : "Details de la classe, cours et horaires."
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-3">
         <div className="card p-5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium uppercase tracking-wider text-muted">
@@ -102,7 +118,7 @@ export default async function AdminClasseDetailPage({
             <Users className="h-4 w-4 text-primary" />
           </div>
           <p className="mt-2 text-2xl font-bold text-foreground">
-            {inscriptions.length}
+            {studentsCount}
           </p>
         </div>
 
@@ -115,6 +131,18 @@ export default async function AdminClasseDetailPage({
           </div>
           <p className="mt-2 text-2xl font-bold text-foreground">
             {cours.length}
+          </p>
+        </div>
+
+        <div className="card p-5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium uppercase tracking-wider text-muted">
+              Seances planifiees
+            </span>
+            <CalendarClock className="h-4 w-4 text-primary" />
+          </div>
+          <p className="mt-2 text-2xl font-bold text-foreground">
+            {horaires.length}
           </p>
         </div>
       </div>
@@ -137,9 +165,15 @@ export default async function AdminClasseDetailPage({
                   <span className="font-mono text-xs text-muted">
                     {c.code ?? "-"}
                   </span>
-                  <Badge variant={c.isActive !== false ? "success" : "outline"}>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                      c.isActive !== false
+                        ? "bg-emerald-500/15 text-emerald-400"
+                        : "bg-zinc-500/15 text-zinc-400"
+                    }`}
+                  >
                     {c.isActive !== false ? "Actif" : "Inactif"}
-                  </Badge>
+                  </span>
                 </div>
                 <p className="mt-2 font-medium text-foreground">{c.titre}</p>
               </div>
@@ -150,55 +184,49 @@ export default async function AdminClasseDetailPage({
 
       <section className="space-y-3">
         <h2 className="text-base font-semibold text-foreground">
-          Etudiants inscrits
+          Horaires de la classe
         </h2>
-        {inscriptions.length === 0 ? (
+        {horaires.length === 0 ? (
           <EmptyState
-            icon={GraduationCap}
-            title="Aucun etudiant"
-            description="Aucun etudiant n'est inscrit dans cette classe pour le moment."
+            icon={CalendarClock}
+            title="Aucun horaire"
+            description="Aucun horaire n'est planifie pour cette classe."
           />
         ) : (
           <div className="card overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-border text-xs uppercase text-muted">
                 <tr>
-                  <th className="px-4 py-3">Matricule</th>
-                  <th className="px-4 py-3">Nom complet</th>
-                  <th className="px-4 py-3">Email</th>
-                  <th className="px-4 py-3">Statut</th>
+                  <th className="px-4 py-3">Jour</th>
+                  <th className="px-4 py-3">Horaire</th>
+                  <th className="px-4 py-3">Cours</th>
+                  <th className="px-4 py-3">Salle</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {inscriptions.map((inscription) => {
-                  const fullName = [
-                    inscription.etudiant?.nom,
-                    inscription.etudiant?.postNom,
-                    inscription.etudiant?.prenom,
-                  ]
-                    .filter(Boolean)
-                    .join(" ");
-
-                  return (
-                    <tr
-                      key={inscription.id}
-                      className="hover:bg-surface-hover/50"
-                    >
-                      <td className="px-4 py-3 font-mono text-xs text-muted">
-                        {inscription.etudiant?.matricule ?? "-"}
-                      </td>
-                      <td className="px-4 py-3 font-medium text-foreground">
-                        {fullName || "-"}
-                      </td>
-                      <td className="px-4 py-3 text-muted">
-                        {inscription.etudiant?.email ?? "-"}
-                      </td>
-                      <td className="px-4 py-3">
-                        <StatusBadge statut={inscription.statut ?? undefined} />
-                      </td>
-                    </tr>
-                  );
-                })}
+                {horaires.map((h) => (
+                  <tr key={h.id} className="hover:bg-surface-hover/50">
+                    <td className="px-4 py-3 font-medium text-foreground">
+                      {JOURS_SEMAINE[h.jourSemaine] ?? `Jour ${h.jourSemaine}`}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs text-muted">
+                      {h.heureDebut} - {h.heureFin}
+                    </td>
+                    <td className="px-4 py-3 text-foreground">
+                      {h.cours?.titre ?? "-"}
+                    </td>
+                    <td className="px-4 py-3 text-muted">
+                      {h.salle?.nom ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <DoorOpen className="h-3.5 w-3.5 text-primary" />
+                          {h.salle.nom}
+                        </span>
+                      ) : (
+                        "-"
+                      )}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>

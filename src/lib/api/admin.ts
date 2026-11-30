@@ -93,6 +93,32 @@ const classeDetailSchema = classeSchema.extend({
     )
     .nullable()
     .optional(),
+  horaires: z
+    .array(
+      z.object({
+        id: z.string(),
+        jourSemaine: z.number(),
+        heureDebut: z.string(),
+        heureFin: z.string(),
+        cours: z
+          .object({
+            id: z.string().nullable().optional(),
+            titre: z.string(),
+            code: z.string().nullable().optional(),
+          })
+          .nullable()
+          .optional(),
+        salle: z
+          .object({
+            id: z.string().nullable().optional(),
+            nom: z.string(),
+          })
+          .nullable()
+          .optional(),
+      }),
+    )
+    .nullable()
+    .optional(),
 });
 
 const classesResponseSchema = z.object({

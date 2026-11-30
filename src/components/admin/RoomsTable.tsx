@@ -29,12 +29,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ApiError } from "@/lib/api/client";
 import {
   createAdminRoom,
   deleteAdminRoom,
   type AdminRoom,
 } from "@/lib/api/admin";
+import { ConflictError } from "@/lib/api/client";
 
 const schema = z.object({
   nom: z.string().trim().min(1, "Le nom est requis").max(80),
@@ -89,24 +89,30 @@ export function RoomsTable({ rooms }: RoomsTableProps) {
   };
 
   const handleDelete = async () => {
-    if (!deletingRoom || loadingDelete) return;
-    const targetRoom = deletingRoom;
+    if (!deletingRoom) return;
     setLoadingDelete(true);
     try {
-      await deleteAdminRoom(targetRoom.id);
+      await deleteAdminRoom(deletingRoom.id);
       toast.success("Salle supprimee.");
       setDeletingRoom(null);
       router.refresh();
     } catch (err) {
-      if (err instanceof ApiError && err.status === 404) {
-        toast.info("Cette salle n'existe plus ou a deja ete supprimee.");
+      if (err instanceof ConflictError) {
+        // La salle est utilisee dans un horaire -> afficher le message du backend
+        const payload = err.payload as { message?: string } | null;
+        toast.error(
+          payload?.message ??
+            "Impossible de supprimer cette salle car elle est utilisee dans un horaire.",
+          { duration: 6000 },
+        );
         setDeletingRoom(null);
-        router.refresh();
-        return;
+      } else {
+        toast.error(
+          err instanceof Error
+            ? err.message
+            : "Erreur lors de la suppression.",
+        );
       }
-      toast.error(
-        err instanceof Error ? err.message : "Erreur lors de la suppression.",
-      );
     } finally {
       setLoadingDelete(false);
     }
@@ -157,7 +163,6 @@ export function RoomsTable({ rooms }: RoomsTableProps) {
                   <Button
                     variant="ghost"
                     size="sm"
-                    disabled={loadingDelete}
                     onClick={() => setDeletingRoom(room)}
                   >
                     <Trash2 className="h-4 w-4 text-danger" />
@@ -170,7 +175,6 @@ export function RoomsTable({ rooms }: RoomsTableProps) {
         </Table>
       )}
 
-      {/* Dialog : Nouvelle salle */}
       <Dialog
         open={open}
         onClose={() => setOpen(false)}
@@ -236,12 +240,9 @@ export function RoomsTable({ rooms }: RoomsTableProps) {
         </form>
       </Dialog>
 
-      {/* ConfirmDialog : Suppression */}
       <ConfirmDialog
         open={!!deletingRoom}
-        onClose={() => {
-          if (!loadingDelete) setDeletingRoom(null);
-        }}
+        onClose={() => setDeletingRoom(null)}
         onConfirm={handleDelete}
         loading={loadingDelete}
         title="Supprimer cette salle ?"

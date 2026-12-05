@@ -2,6 +2,8 @@ import { z } from "zod";
 
 import { apiFetch, apiFetchBlob } from "@/lib/api/client";
 
+// ---------- Helpers ----------
+
 function normalizeListPayload(raw: unknown): { data: unknown[] } {
   if (Array.isArray(raw)) {
     return { data: raw };
@@ -39,6 +41,8 @@ function parseListWithSchema<T>(
   }
   return result.data.data;
 }
+
+// ---------- Schemas ----------
 
 const classeSchema = z.object({
   id: z.string(),
@@ -319,6 +323,8 @@ const attendanceSessionResponseSchema = z.object({
   data: attendanceSessionSchema,
 });
 
+// ---------- Types ----------
+
 export type AdminClasse = z.infer<typeof classeSchema>;
 export type AdminClasseDetail = z.infer<typeof classeDetailSchema>;
 export type Inscription = z.infer<typeof inscriptionSchema>;
@@ -328,6 +334,8 @@ export type AdminSchedule = z.infer<typeof scheduleSchema>;
 export type AdminStudentGradeRow = z.infer<typeof studentGradeRowSchema>;
 export type AdminGradeEvaluation = z.infer<typeof gradeEvaluationSchema>;
 export type AdminAttendanceSession = z.infer<typeof attendanceSessionSchema>;
+
+// ---------- Classes ----------
 
 export async function fetchAdminClasses(): Promise<AdminClasse[]> {
   const raw = await apiFetch<unknown>("/admin/classes");
@@ -355,9 +363,7 @@ export async function fetchAdminClasseDetail(
       "Payload brut:",
       raw,
     );
-    throw new Error(
-      "Format de reponse invalide pour le detail de la classe.",
-    );
+    throw new Error("Format de reponse invalide pour le detail de la classe.");
   }
   return parsed.data.data;
 }
@@ -379,6 +385,8 @@ export async function createAdminClasse(
   return parsed.data;
 }
 
+// ---------- Students ----------
+
 export async function fetchAdminStudents(): Promise<Inscription[]> {
   const raw = await apiFetch<unknown>("/admin/students");
   return parseListWithSchema(studentsResponseSchema, raw, "fetchAdminStudents");
@@ -397,6 +405,28 @@ export async function resetStudentPassword(id: string): Promise<void> {
     method: "POST",
   });
 }
+
+export async function toggleStudentActive(
+  inscriptionId: string,
+  isActive: boolean,
+): Promise<void> {
+  await apiFetch<unknown>(
+    `/admin/students/${encodeURIComponent(inscriptionId)}`,
+    {
+      method: "PATCH",
+      body: { isActive, actif: isActive },
+    },
+  );
+}
+
+export async function deleteAdminStudent(inscriptionId: string): Promise<void> {
+  await apiFetch<unknown>(
+    `/admin/students/${encodeURIComponent(inscriptionId)}`,
+    { method: "DELETE" },
+  );
+}
+
+// ---------- Courses ----------
 
 export async function fetchAdminCourses(): Promise<AdminCourse[]> {
   const raw = await apiFetch<unknown>("/admin/courses");
@@ -432,6 +462,8 @@ export async function createAdminCourse(
   return parsed.data;
 }
 
+// ---------- Rooms ----------
+
 export async function fetchAdminRooms(): Promise<AdminRoom[]> {
   const raw = await apiFetch<unknown>("/admin/rooms");
   return parseListWithSchema(roomsResponseSchema, raw, "fetchAdminRooms");
@@ -458,6 +490,8 @@ export async function deleteAdminRoom(id: string): Promise<void> {
     method: "DELETE",
   });
 }
+
+// ---------- Schedules ----------
 
 export async function fetchAdminSchedules(): Promise<AdminSchedule[]> {
   const raw = await apiFetch<unknown>("/admin/schedules");
@@ -486,6 +520,8 @@ export async function createAdminSchedule(
 export async function deleteAdminSchedule(id: string): Promise<void> {
   await apiFetch<unknown>(`/admin/schedules/${id}`, { method: "DELETE" });
 }
+
+// ---------- Grades ----------
 
 export interface CreateGradeInput {
   coursId: string;
@@ -541,6 +577,8 @@ export async function publishGrade(
     body: input,
   });
 }
+
+// ---------- Attendances ----------
 
 export interface CreateAttendanceInput {
   coursId: string;
@@ -609,6 +647,8 @@ export async function downloadAdminAttendancePdf(
   return downloadAttendancePdf(sessionId);
 }
 
+// ---------- Communications ----------
+
 export interface SendGlobalCommunicationInput {
   titre: string;
   contenu: string;
@@ -638,6 +678,8 @@ export async function sendIndividualCommunication(
     body: input,
   });
 }
+
+// ---------- Academic Years ----------
 
 const academicYearSchema = z.object({
   id: z.string(),
@@ -677,6 +719,8 @@ export async function closeYear(yearId: string): Promise<void> {
     method: "POST",
   });
 }
+
+// ---------- Audit Logs ----------
 
 const auditLogItemSchema = z.object({
   id: z.string(),
@@ -747,6 +791,8 @@ export async function fetchAuditLogs(
     page: parsed.data.page ?? params.page ?? 1,
   };
 }
+
+// ---------- TPs & Quizzes (admin) ----------
 
 const adminTpSchema = z.object({
   id: z.string(),

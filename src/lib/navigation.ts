@@ -3,7 +3,6 @@ import {
   BookOpen,
   Calendar,
   ClipboardCheck,
-  DoorOpen,
   FileText,
   FileUp,
   GraduationCap,
@@ -72,9 +71,8 @@ const ADMIN_NAV: NavSection[] = [
   {
     title: "Gestion",
     items: [
-      { label: "Etudiants", href: ROUTES.ADMIN.STUDENTS, icon: Users },
       { label: "Classes", href: ROUTES.ADMIN.CLASSES, icon: School },
-      { label: "Salles", href: ROUTES.ADMIN.ROOMS, icon: DoorOpen },
+      { label: "Etudiants", href: ROUTES.ADMIN.STUDENTS, icon: Users },
       { label: "Cours", href: ROUTES.ADMIN.COURSES, icon: BookOpen },
       { label: "Horaires", href: ROUTES.ADMIN.SCHEDULES, icon: Calendar },
     ],

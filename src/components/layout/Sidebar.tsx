@@ -6,7 +6,7 @@ import { X } from "lucide-react";
 
 import { Logo } from "@/components/layout/Logo";
 import { cn } from "@/lib/utils/cn";
-import { type Role } from "@/lib/constants";
+import { APP_SHORT_NAME, type Role } from "@/lib/constants";
 import { NAV_BY_ROLE } from "@/lib/navigation";
 
 interface SidebarProps {
@@ -17,7 +17,7 @@ interface SidebarProps {
 
 export function Sidebar({ role, open = false, onClose }: SidebarProps) {
   const pathname = usePathname();
-  const sections = NAV_BY_ROLE[role];
+  const sections = NAV_BY_ROLE[role] ?? [];
 
   return (
     <>
@@ -104,7 +104,7 @@ export function Sidebar({ role, open = false, onClose }: SidebarProps) {
 
         <div className="border-t border-border px-4 py-3">
           <p className="text-xs text-subtle">
-            &copy; {new Date().getFullYear()} Cercle d&apos;elites
+            &copy; {new Date().getFullYear()} {APP_SHORT_NAME}
           </p>
         </div>
       </aside>

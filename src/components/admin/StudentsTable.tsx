@@ -4,30 +4,41 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  Ban,
   Check,
   CheckCircle2,
   Clock,
   KeyRound,
   School,
   Search,
+  Trash2,
   Users,
   X,
   XCircle,
 } from "lucide-react";
+import { toast } from "sonner";
 
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import {
   approveStudent,
+  deleteAdminStudent,
   rejectStudent,
   resetStudentPassword,
+  toggleStudentActive,
   type Inscription,
 } from "@/lib/api/admin";
 import { ROUTES } from "@/lib/constants";
 
-type StudentStatut = "PENDING" | "APPROVED" | "REJECTED";
+type StudentStatut = "PENDING" | "APPROVED" | "REJECTED" | "DISABLED";
 
-const STATUT_ORDER: StudentStatut[] = ["PENDING", "APPROVED", "REJECTED"];
+const STATUT_ORDER: StudentStatut[] = [
+  "PENDING",
+  "APPROVED",
+  "REJECTED",
+  "DISABLED",
+];
 
 const STATUT_META: Record<
   StudentStatut,
@@ -41,8 +52,7 @@ const STATUT_META: Record<
   PENDING: {
     label: "En attente",
     emptyText: "Aucun etudiant en attente dans cette classe.",
-    badgeClass:
-      "border-amber-500/30 bg-amber-500/10 text-amber-300",
+    badgeClass: "border-amber-500/30 bg-amber-500/10 text-amber-300",
     Icon: Clock,
   },
   APPROVED: {
@@ -55,9 +65,14 @@ const STATUT_META: Record<
   REJECTED: {
     label: "Rejetes",
     emptyText: "Aucun etudiant rejete dans cette classe.",
-    badgeClass:
-      "border-rose-500/30 bg-rose-500/10 text-rose-300",
+    badgeClass: "border-rose-500/30 bg-rose-500/10 text-rose-300",
     Icon: XCircle,
+  },
+  DISABLED: {
+    label: "Desactives",
+    emptyText: "Aucun etudiant desactive dans cette classe.",
+    badgeClass: "border-zinc-500/30 bg-zinc-500/10 text-zinc-300",
+    Icon: Ban,
   },
 };
 
@@ -65,6 +80,7 @@ function normalizeStatut(statut?: string | null): StudentStatut {
   const upper = (statut ?? "PENDING").toUpperCase();
   if (upper === "APPROVED") return "APPROVED";
   if (upper === "REJECTED") return "REJECTED";
+  if (upper === "DISABLED") return "DISABLED";
   return "PENDING";
 }
 
@@ -89,6 +105,11 @@ export function StudentsTable({ students }: StudentsTableProps) {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [deletingStudent, setDeletingStudent] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [loadingDelete, setLoadingDelete] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
@@ -151,6 +172,7 @@ export function StudentsTable({ students }: StudentsTableProps) {
             PENDING: [],
             APPROVED: [],
             REJECTED: [],
+            DISABLED: [],
           },
           totalCount: 0,
         });
@@ -188,13 +210,46 @@ export function StudentsTable({ students }: StudentsTableProps) {
       await action();
       updateLocalStatut(id, nextStatut);
       setFeedback(successText);
+      toast.success(successText);
       startTransition(() => {
         router.refresh();
       });
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Erreur lors de l'operation.",
-      );
+      const msg =
+        err instanceof Error ? err.message : "Erreur lors de l'operation.";
+      setErrorMsg(msg);
+      toast.error(msg);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function runToggleActive(s: Inscription, fullName: string) {
+    const currentlyDisabled = normalizeStatut(s.statut) === "DISABLED";
+    const nextDisabled = !currentlyDisabled;
+    const nextStatut: StudentStatut = nextDisabled ? "DISABLED" : "APPROVED";
+    const msg = nextDisabled
+      ? `Etudiant ${fullName} desactive.`
+      : `Etudiant ${fullName} reactive.`;
+
+    setFeedback(null);
+    setErrorMsg(null);
+    setBusyId(s.id);
+    try {
+      await toggleStudentActive(s.id, !nextDisabled);
+      updateLocalStatut(s.id, nextStatut);
+      setFeedback(msg);
+      toast.success(msg);
+      startTransition(() => {
+        router.refresh();
+      });
+    } catch (err) {
+      const errText =
+        err instanceof Error
+          ? err.message
+          : "Erreur lors de la modification de l'etat.";
+      setErrorMsg(errText);
+      toast.error(errText);
     } finally {
       setBusyId(null);
     }
@@ -207,15 +262,45 @@ export function StudentsTable({ students }: StudentsTableProps) {
     try {
       await resetStudentPassword(id);
       setFeedback(successText);
+      toast.success(successText);
       startTransition(() => {
         router.refresh();
       });
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Erreur lors de l'operation.",
-      );
+      const msg =
+        err instanceof Error ? err.message : "Erreur lors de l'operation.";
+      setErrorMsg(msg);
+      toast.error(msg);
     } finally {
       setBusyId(null);
+    }
+  }
+
+  async function confirmDeleteStudent() {
+    if (!deletingStudent || loadingDelete) return;
+    const target = deletingStudent;
+    setLoadingDelete(true);
+    setFeedback(null);
+    setErrorMsg(null);
+    try {
+      await deleteAdminStudent(target.id);
+      setItems((prev) => prev.filter((item) => item.id !== target.id));
+      const msg = `Etudiant ${target.name} supprime.`;
+      setFeedback(msg);
+      toast.success(msg);
+      setDeletingStudent(null);
+      startTransition(() => {
+        router.refresh();
+      });
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Erreur lors de la suppression de l'etudiant.";
+      setErrorMsg(msg);
+      toast.error(msg);
+    } finally {
+      setLoadingDelete(false);
     }
   }
 
@@ -273,6 +358,7 @@ export function StudentsTable({ students }: StudentsTableProps) {
             <option value="PENDING">En attente</option>
             <option value="APPROVED">Approuves</option>
             <option value="REJECTED">Rejetes</option>
+            <option value="DISABLED">Desactives</option>
           </select>
         </div>
       </div>
@@ -298,10 +384,7 @@ export function StudentsTable({ students }: StudentsTableProps) {
       ) : (
         <div className="space-y-6">
           {groupedByClass.map((group) => (
-            <section
-              key={group.key}
-              className="card space-y-5 p-4 sm:p-5"
-            >
+            <section key={group.key} className="card space-y-5 p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
                 <div className="flex items-center gap-2.5">
                   <div className="flex h-9 w-9 items-center justify-center rounded-md bg-primary/10 text-primary">
@@ -332,6 +415,9 @@ export function StudentsTable({ students }: StudentsTableProps) {
                   </span>
                   <span className="rounded-full border border-rose-500/30 bg-rose-500/10 px-2.5 py-0.5 text-rose-300">
                     Rejetes : {group.byStatut.REJECTED.length}
+                  </span>
+                  <span className="rounded-full border border-zinc-500/30 bg-zinc-500/10 px-2.5 py-0.5 text-zinc-300">
+                    Desactives : {group.byStatut.DISABLED.length}
                   </span>
                 </div>
               </div>
@@ -390,6 +476,8 @@ export function StudentsTable({ students }: StudentsTableProps) {
                                     .join(" ") || "Sans nom";
                                 const isRowBusy = busyId === s.id || isPending;
                                 const currentStatut = normalizeStatut(s.statut);
+                                const isDisabled =
+                                  currentStatut === "DISABLED";
 
                                 return (
                                   <tr
@@ -461,6 +549,26 @@ export function StudentsTable({ students }: StudentsTableProps) {
                                           type="button"
                                           disabled={isRowBusy}
                                           onClick={() =>
+                                            runToggleActive(s, fullName)
+                                          }
+                                          title={
+                                            isDisabled
+                                              ? "Reactiver"
+                                              : "Desactiver"
+                                          }
+                                          className="btn btn-ghost p-1.5 text-amber-400 hover:bg-amber-500/10 disabled:opacity-50"
+                                        >
+                                          {isDisabled ? (
+                                            <CheckCircle2 className="h-4 w-4" />
+                                          ) : (
+                                            <Ban className="h-4 w-4" />
+                                          )}
+                                        </button>
+
+                                        <button
+                                          type="button"
+                                          disabled={isRowBusy}
+                                          onClick={() =>
                                             runPasswordReset(
                                               s.id,
                                               `Mot de passe reinitialise pour ${fullName}.`,
@@ -470,6 +578,21 @@ export function StudentsTable({ students }: StudentsTableProps) {
                                           className="btn btn-ghost p-1.5 text-muted hover:bg-surface-hover hover:text-foreground disabled:opacity-50"
                                         >
                                           <KeyRound className="h-4 w-4" />
+                                        </button>
+
+                                        <button
+                                          type="button"
+                                          disabled={isRowBusy}
+                                          onClick={() =>
+                                            setDeletingStudent({
+                                              id: s.id,
+                                              name: fullName,
+                                            })
+                                          }
+                                          title="Supprimer"
+                                          className="btn btn-ghost p-1.5 text-rose-400 hover:bg-rose-500/10 disabled:opacity-50"
+                                        >
+                                          <Trash2 className="h-4 w-4" />
                                         </button>
                                       </div>
                                     </td>
@@ -488,6 +611,19 @@ export function StudentsTable({ students }: StudentsTableProps) {
           ))}
         </div>
       )}
+
+      <ConfirmDialog
+        open={!!deletingStudent}
+        onClose={() => {
+          if (!loadingDelete) setDeletingStudent(null);
+        }}
+        onConfirm={confirmDeleteStudent}
+        loading={loadingDelete}
+        title="Supprimer cet etudiant ?"
+        description={`L'etudiant "${deletingStudent?.name}" sera definitivement retire.`}
+        confirmLabel="Supprimer"
+        variant="danger"
+      />
     </div>
   );
 }

@@ -5,18 +5,26 @@ import {
   ArrowLeft,
   BookOpen,
   CalendarClock,
-  DoorOpen,
+  GraduationCap,
   Users,
 } from "lucide-react";
 
 import { PageHeader } from "@/components/shared/PageHeader";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { StatusBadge } from "@/components/shared/StatusBadge";
+import { Badge } from "@/components/ui/badge";
 import { ApiError } from "@/lib/api/client";
 import {
   fetchAdminClasseDetail,
+  fetchAdminCourses,
+  fetchAdminSchedules,
+  fetchAdminStudents,
   type AdminClasseDetail,
+  type AdminCourse,
+  type AdminSchedule,
+  type Inscription,
 } from "@/lib/api/admin";
-import { ROUTES } from "@/lib/constants";
+import { ROUTES, WEEKDAYS } from "@/lib/constants";
 
 export const dynamic = "force-dynamic";
 
@@ -24,15 +32,9 @@ export const metadata: Metadata = {
   title: "Detail classe",
 };
 
-const JOURS_SEMAINE: Record<number, string> = {
-  1: "Lundi",
-  2: "Mardi",
-  3: "Mercredi",
-  4: "Jeudi",
-  5: "Vendredi",
-  6: "Samedi",
-  7: "Dimanche",
-};
+function dayLabel(value: number): string {
+  return WEEKDAYS.find((d) => d.value === value)?.label ?? `Jour ${value}`;
+}
 
 interface ClasseDetailPageProps {
   params: Promise<{ id: string }>;
@@ -83,21 +85,67 @@ export default async function AdminClasseDetailPage({
     );
   }
 
+  const [allStudents, allCourses, allSchedules] = await Promise.all([
+    fetchAdminStudents().catch(() => [] as Inscription[]),
+    fetchAdminCourses().catch(() => [] as AdminCourse[]),
+    fetchAdminSchedules().catch(() => [] as AdminSchedule[]),
+  ]);
+
+  const classStudents = allStudents.filter((s) => s.classe?.id === classe!.id);
   const studentsCount =
-    classe._count?.inscriptions ?? classe.inscriptions?.length ?? 0;
-  const cours = classe.cours ?? [];
-  const horaires = classe.horaires ?? [];
+    classStudents.length > 0
+      ? classStudents.length
+      : (classe._count?.inscriptions ?? classe.inscriptions?.length ?? 0);
+
+  const filteredCourses = allCourses.filter(
+    (c) => c.classe?.id === classe!.id,
+  );
+  const cours =
+    filteredCourses.length > 0 ? filteredCourses : (classe.cours ?? []);
+
+  const courseIds = new Set(cours.map((c) => c.id));
+  const filteredSchedules = allSchedules.filter(
+    (h) =>
+      h.cours?.classe?.id === classe!.id ||
+      (h.cours?.id ? courseIds.has(h.cours.id) : false),
+  );
+  const horaires =
+    filteredSchedules.length > 0 ? filteredSchedules : (classe.horaires ?? []);
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-2 text-sm text-muted">
+      <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
         <Link
           href={ROUTES.ADMIN.CLASSES}
-          className="inline-flex items-center gap-1.5 hover:text-foreground"
+          className="inline-flex items-center gap-1.5 text-muted hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" />
           Retour aux classes
         </Link>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={`${ROUTES.ADMIN.CLASSES}/${classe.id}/students`}
+            className="btn btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium"
+          >
+            <Users className="h-4 w-4" />
+            Etudiants ({studentsCount})
+          </Link>
+          <Link
+            href={ROUTES.ADMIN.COURSES}
+            className="btn btn-outline inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium"
+          >
+            <BookOpen className="h-4 w-4" />
+            Cours ({cours.length})
+          </Link>
+          <Link
+            href={ROUTES.ADMIN.SCHEDULES}
+            className="btn btn-outline inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium"
+          >
+            <CalendarClock className="h-4 w-4" />
+            Horaires ({horaires.length})
+          </Link>
+        </div>
       </div>
 
       <PageHeader
@@ -105,27 +153,31 @@ export default async function AdminClasseDetailPage({
         description={
           classe.anneeAcademique?.libelle
             ? `Annee academique ${classe.anneeAcademique.libelle}`
-            : "Details de la classe, cours et horaires."
+            : "Modules de la classe : cours, etudiants et horaires."
         }
       />
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="card p-5">
+        <Link
+          href={`${ROUTES.ADMIN.CLASSES}/${classe.id}/students`}
+          className="card p-5 transition hover:border-primary/50"
+        >
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium uppercase tracking-wider text-muted">
-              Etudiants inscrits
+              Etudiants
             </span>
             <Users className="h-4 w-4 text-primary" />
           </div>
           <p className="mt-2 text-2xl font-bold text-foreground">
             {studentsCount}
           </p>
-        </div>
+          <p className="mt-1 text-xs text-primary">Gerer les etudiants →</p>
+        </Link>
 
         <div className="card p-5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium uppercase tracking-wider text-muted">
-              Cours rattaches
+              Cours
             </span>
             <BookOpen className="h-4 w-4 text-primary" />
           </div>
@@ -137,7 +189,7 @@ export default async function AdminClasseDetailPage({
         <div className="card p-5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium uppercase tracking-wider text-muted">
-              Seances planifiees
+              Horaires
             </span>
             <CalendarClock className="h-4 w-4 text-primary" />
           </div>
@@ -165,19 +217,72 @@ export default async function AdminClasseDetailPage({
                   <span className="font-mono text-xs text-muted">
                     {c.code ?? "-"}
                   </span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                      c.isActive !== false
-                        ? "bg-emerald-500/15 text-emerald-400"
-                        : "bg-zinc-500/15 text-zinc-400"
-                    }`}
-                  >
+                  <Badge variant={c.isActive !== false ? "success" : "outline"}>
                     {c.isActive !== false ? "Actif" : "Inactif"}
-                  </span>
+                  </Badge>
                 </div>
                 <p className="mt-2 font-medium text-foreground">{c.titre}</p>
               </div>
             ))}
+          </div>
+        )}
+      </section>
+
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-foreground">
+            Etudiants de la classe
+          </h2>
+          <Link
+            href={`${ROUTES.ADMIN.CLASSES}/${classe.id}/students`}
+            className="text-xs font-medium text-primary hover:underline"
+          >
+            Gerer statut, desactivation et suppression →
+          </Link>
+        </div>
+
+        {classStudents.length === 0 ? (
+          <EmptyState
+            icon={GraduationCap}
+            title="Aucun etudiant"
+            description="Aucun etudiant inscrit dans cette classe pour le moment."
+          />
+        ) : (
+          <div className="card overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-border text-xs uppercase text-muted">
+                <tr>
+                  <th className="px-4 py-3">Matricule</th>
+                  <th className="px-4 py-3">Nom complet</th>
+                  <th className="px-4 py-3">Statut</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {classStudents.map((s) => {
+                  const fullName = [
+                    s.etudiant?.nom,
+                    s.etudiant?.postNom,
+                    s.etudiant?.prenom,
+                  ]
+                    .filter(Boolean)
+                    .join(" ");
+
+                  return (
+                    <tr key={s.id} className="hover:bg-surface-hover/50">
+                      <td className="px-4 py-3 font-mono text-xs text-muted">
+                        {s.etudiant?.matricule ?? "-"}
+                      </td>
+                      <td className="px-4 py-3 font-medium text-foreground">
+                        {fullName || "-"}
+                      </td>
+                      <td className="px-4 py-3">
+                        <StatusBadge statut={s.statut ?? undefined} />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </section>
@@ -200,30 +305,19 @@ export default async function AdminClasseDetailPage({
                   <th className="px-4 py-3">Jour</th>
                   <th className="px-4 py-3">Horaire</th>
                   <th className="px-4 py-3">Cours</th>
-                  <th className="px-4 py-3">Salle</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {horaires.map((h) => (
                   <tr key={h.id} className="hover:bg-surface-hover/50">
                     <td className="px-4 py-3 font-medium text-foreground">
-                      {JOURS_SEMAINE[h.jourSemaine] ?? `Jour ${h.jourSemaine}`}
+                      {dayLabel(h.jourSemaine)}
                     </td>
                     <td className="px-4 py-3 font-mono text-xs text-muted">
                       {h.heureDebut} - {h.heureFin}
                     </td>
                     <td className="px-4 py-3 text-foreground">
                       {h.cours?.titre ?? "-"}
-                    </td>
-                    <td className="px-4 py-3 text-muted">
-                      {h.salle?.nom ? (
-                        <span className="inline-flex items-center gap-1.5">
-                          <DoorOpen className="h-3.5 w-3.5 text-primary" />
-                          {h.salle.nom}
-                        </span>
-                      ) : (
-                        "-"
-                      )}
                     </td>
                   </tr>
                 ))}

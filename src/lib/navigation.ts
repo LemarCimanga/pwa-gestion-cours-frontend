@@ -13,7 +13,6 @@ import {
   School,
   Settings,
   Shield,
-  Users,
 } from "lucide-react";
 
 import { ROUTES, type Role } from "@/lib/constants";
@@ -72,9 +71,6 @@ const ADMIN_NAV: NavSection[] = [
     title: "Gestion",
     items: [
       { label: "Classes", href: ROUTES.ADMIN.CLASSES, icon: School },
-      { label: "Etudiants", href: ROUTES.ADMIN.STUDENTS, icon: Users },
-      { label: "Cours", href: ROUTES.ADMIN.COURSES, icon: BookOpen },
-      { label: "Horaires", href: ROUTES.ADMIN.SCHEDULES, icon: Calendar },
     ],
   },
   {

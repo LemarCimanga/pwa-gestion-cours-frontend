@@ -2,18 +2,27 @@ import { Badge } from "@/components/ui/badge";
 import { INSCRIPTION_STATUS } from "@/lib/constants";
 
 interface StatusBadgeProps {
-  statut?: string;
+  statut?: string | null;
 }
 
 export function StatusBadge({ statut }: StatusBadgeProps) {
-  if (statut === INSCRIPTION_STATUS.APPROVED) {
-    return <Badge variant="success">Approuve</Badge>;
+  const normalized = (statut ?? "").trim().toUpperCase();
+
+  if (normalized === "VALIDEE" || statut === INSCRIPTION_STATUS.APPROVED) {
+    return <Badge variant="success">Validee</Badge>;
   }
-  if (statut === INSCRIPTION_STATUS.PENDING) {
+
+  if (normalized === "EN_ATTENTE" || statut === INSCRIPTION_STATUS.PENDING) {
     return <Badge variant="warning">En attente</Badge>;
   }
-  if (statut === INSCRIPTION_STATUS.REJECTED) {
-    return <Badge variant="danger">Rejete</Badge>;
+
+  if (normalized === "REJETEE" || statut === INSCRIPTION_STATUS.REJECTED) {
+    return <Badge variant="danger">Rejetee</Badge>;
   }
-  return <Badge variant="outline">-</Badge>;
+
+  if (normalized === "BLOQUEE" || normalized === "DISABLED") {
+    return <Badge variant="danger">Bloquee</Badge>;
+  }
+
+  return <Badge variant="outline">{statut || "-"}</Badge>;
 }

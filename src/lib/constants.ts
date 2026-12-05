@@ -37,6 +37,7 @@ export const ROUTES = {
   STUDENT: {
     DASHBOARD: "/student/dashboard",
     COURSES: "/student/courses",
+    GRADES: "/student/grades",
     SCHEDULE: "/student/schedule",
     ATTENDANCE: "/student/attendance",
     MESSAGES: "/student/messages",
@@ -52,23 +53,41 @@ export const ROUTES = {
     COURSES: "/admin/courses",
     SCHEDULES: "/admin/schedules",
     GRADES: "/admin/grades",
+    EVALUATIONS_TP_QUIZ: "/admin/evaluations-tp-quiz",
     ATTENDANCES: "/admin/attendances",
     COMMUNICATIONS_GLOBAL: "/admin/communications/global",
     COMMUNICATIONS_INDIVIDUAL: "/admin/communications/individual",
     YEARS: "/admin/years",
     AUDIT_LOGS: "/admin/audit-logs",
+    SETTINGS: "/admin/settings",
   },
 } as const;
 
-// ---------- Statuts etudiants ----------
+// ---------- Statuts etudiants (Backend v1.4) ----------
 export const INSCRIPTION_STATUS = {
-  PENDING: "PENDING",
-  APPROVED: "APPROVED",
-  REJECTED: "REJECTED",
+  EN_ATTENTE: "EN_ATTENTE",
+  VALIDEE: "VALIDEE",
+  REJETEE: "REJETEE",
+  BLOQUEE: "BLOQUEE",
+  // Aliases legacy conservés pour compatibilité ascendante
+  PENDING: "EN_ATTENTE",
+  APPROVED: "VALIDEE",
+  REJECTED: "REJETEE",
+  DISABLED: "BLOQUEE",
 } as const;
 
 export type InscriptionStatus =
   (typeof INSCRIPTION_STATUS)[keyof typeof INSCRIPTION_STATUS];
+
+export const INSCRIPTION_STATUS_LABELS: Record<
+  "EN_ATTENTE" | "VALIDEE" | "REJETEE" | "BLOQUEE",
+  string
+> = {
+  EN_ATTENTE: "En attente",
+  VALIDEE: "Validee",
+  REJETEE: "Rejetee",
+  BLOQUEE: "Bloquee",
+};
 
 // ---------- Statuts de presence ----------
 export const ATTENDANCE_STATUS = {
@@ -116,7 +135,7 @@ export const WEEKDAYS = [
   { value: 0, label: "Dimanche", short: "Dim" },
 ] as const;
 
-// ---------- Duree de visibilite des cotes (cotes ephemeres) ----------
+// ---------- Duree de visibilite des cotes (cotes ephemeres, max 24h) ----------
 export const GRADE_VISIBILITY = {
   MIN_HOURS: 1,
   MAX_HOURS: 24,

@@ -47,7 +47,7 @@ export function ClassStudentsManager({
 
   async function handleStatusChange(
     id: string,
-    nextStatut: "APPROVED" | "REJECTED",
+    nextStatut: "VALIDEE" | "REJETEE",
     action: () => Promise<void>,
     label: string,
   ) {
@@ -69,22 +69,21 @@ export function ClassStudentsManager({
   }
 
   async function handleToggleActive(s: Inscription, fullName: string) {
-    const currentlyDisabled = (s.statut ?? "").toUpperCase() === "DISABLED";
-    const nextDisabled = !currentlyDisabled;
+    const upper = (s.statut ?? "").trim().toUpperCase();
+    const currentlyBlocked = upper === "BLOQUEE" || upper === "DISABLED";
+    const nextStatut = currentlyBlocked ? "VALIDEE" : "BLOQUEE";
     setBusyId(s.id);
     try {
-      await toggleStudentActive(s.id, !nextDisabled);
+      await toggleStudentActive(s.id, nextStatut);
       setStudents((prev) =>
         prev.map((item) =>
-          item.id === s.id
-            ? { ...item, statut: nextDisabled ? "DISABLED" : "APPROVED" }
-            : item,
+          item.id === s.id ? { ...item, statut: nextStatut } : item,
         ),
       );
       toast.success(
-        nextDisabled
-          ? `Etudiant ${fullName} desactive.`
-          : `Etudiant ${fullName} reactive.`,
+        currentlyBlocked
+          ? `Etudiant ${fullName} debloque et valide.`
+          : `Etudiant ${fullName} bloque.`,
       );
       startTransition(() => router.refresh());
     } catch (err) {
@@ -162,7 +161,8 @@ export function ClassStudentsManager({
                   .filter(Boolean)
                   .join(" ") || "Sans nom";
               const isBusy = busyId === s.id || isPending;
-              const isDisabled = (s.statut ?? "").toUpperCase() === "DISABLED";
+              const upper = (s.statut ?? "").trim().toUpperCase();
+              const isBlocked = upper === "BLOQUEE" || upper === "DISABLED";
 
               return (
                 <tr key={s.id} className="hover:bg-surface-hover/50">
@@ -191,13 +191,13 @@ export function ClassStudentsManager({
                         onClick={() =>
                           handleStatusChange(
                             s.id,
-                            "APPROVED",
+                            "VALIDEE",
                             () => approveStudent(s.id),
-                            `${fullName} approuve.`,
+                            `${fullName} valide.`,
                           )
                         }
-                        title="Approuver"
-                        className="btn btn-ghost p-1.5 text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-50"
+                        title="Valider"
+                        className="btn btn-ghost p-1.5 text-success hover:bg-success/10 disabled:opacity-50"
                       >
                         <Check className="h-4 w-4" />
                       </button>
@@ -208,13 +208,13 @@ export function ClassStudentsManager({
                         onClick={() =>
                           handleStatusChange(
                             s.id,
-                            "REJECTED",
+                            "REJETEE",
                             () => rejectStudent(s.id),
                             `${fullName} rejete.`,
                           )
                         }
                         title="Rejeter"
-                        className="btn btn-ghost p-1.5 text-rose-400 hover:bg-rose-500/10 disabled:opacity-50"
+                        className="btn btn-ghost p-1.5 text-danger hover:bg-danger/10 disabled:opacity-50"
                       >
                         <X className="h-4 w-4" />
                       </button>
@@ -223,10 +223,10 @@ export function ClassStudentsManager({
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleToggleActive(s, fullName)}
-                        title={isDisabled ? "Reactiver" : "Desactiver"}
-                        className="btn btn-ghost p-1.5 text-amber-400 hover:bg-amber-500/10 disabled:opacity-50"
+                        title={isBlocked ? "Debloquer" : "Bloquer"}
+                        className="btn btn-ghost p-1.5 text-warning hover:bg-warning/10 disabled:opacity-50"
                       >
-                        {isDisabled ? (
+                        {isBlocked ? (
                           <CheckCircle2 className="h-4 w-4" />
                         ) : (
                           <Ban className="h-4 w-4" />
@@ -250,7 +250,7 @@ export function ClassStudentsManager({
                           setDeletingStudent({ id: s.id, name: fullName })
                         }
                         title="Supprimer"
-                        className="btn btn-ghost p-1.5 text-rose-400 hover:bg-rose-500/10 disabled:opacity-50"
+                        className="btn btn-ghost p-1.5 text-danger hover:bg-danger/10 disabled:opacity-50"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>

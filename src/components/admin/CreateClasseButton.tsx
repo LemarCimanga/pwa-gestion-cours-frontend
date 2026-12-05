@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -24,9 +24,9 @@ import { createAdminClasse } from "@/lib/api/admin";
 import type { AcademicYear } from "@/lib/api/public";
 
 const schema = z.object({
-  nom: z.string().min(1, "Le nom est requis").max(80),
-  code: z.string().min(1, "Le code est requis").max(20),
-  anneeAcademiqueId: z.string().min(1, "L'annee est requise"),
+  nom: z.string().min(2, "Le nom est requis").max(80),
+  code: z.string().min(2, "Le code est requis").max(20),
+  anneeAcademiqueId: z.string().min(1, "L'annee academique est requise"),
 });
 
 type FormInput = z.infer<typeof schema>;
@@ -44,11 +44,22 @@ export function CreateClasseButton({ years }: CreateClasseButtonProps) {
     register,
     handleSubmit,
     reset,
+    setValue,
     formState: { errors },
   } = useForm<FormInput>({
     resolver: zodResolver(schema),
-    defaultValues: { nom: "", code: "", anneeAcademiqueId: "" },
+    defaultValues: {
+      nom: "",
+      code: "",
+      anneeAcademiqueId: years[0]?.id ?? "",
+    },
   });
+
+  useEffect(() => {
+    if (years[0]?.id) {
+      setValue("anneeAcademiqueId", years[0].id);
+    }
+  }, [years, setValue]);
 
   const onSubmit = async (data: FormInput) => {
     setSubmitting(true);
@@ -59,7 +70,11 @@ export function CreateClasseButton({ years }: CreateClasseButtonProps) {
         anneeAcademiqueId: data.anneeAcademiqueId,
       });
       toast.success("Classe creee avec succes.");
-      reset();
+      reset({
+        nom: "",
+        code: "",
+        anneeAcademiqueId: years[0]?.id ?? "",
+      });
       setOpen(false);
       router.refresh();
     } catch (err) {
@@ -90,7 +105,7 @@ export function CreateClasseButton({ years }: CreateClasseButtonProps) {
         <DialogHeader withCloseButton={false}>
           <DialogTitle id="create-classe-title">Nouvelle classe</DialogTitle>
           <DialogDescription id="create-classe-desc">
-            Creez une nouvelle promotion ou auditoire.
+            Creez une nouvelle promotion ou classe rattachee a une annee academique.
           </DialogDescription>
         </DialogHeader>
 
@@ -160,7 +175,7 @@ export function CreateClasseButton({ years }: CreateClasseButtonProps) {
             <Button
               type="submit"
               variant="primary"
-              disabled={submitting}
+              disabled={submitting || years.length === 0}
               aria-busy={submitting}
             >
               {submitting && (

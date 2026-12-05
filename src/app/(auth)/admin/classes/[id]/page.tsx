@@ -68,7 +68,7 @@ export default async function AdminClasseDetailPage({
           description="Impossible de charger les informations de la classe."
         />
 
-        <div className="rounded-md border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-300">
+        <div className="rounded-md border border-danger/30 bg-danger/10 p-4 text-sm text-danger">
           {loadError ?? "Erreur inconnue lors du chargement."}
         </div>
       </div>
@@ -82,37 +82,40 @@ export default async function AdminClasseDetailPage({
     fetchAdminRooms().catch(() => [] as AdminRoom[]),
   ]);
 
-  const classStudents = allStudents.filter((s) => s.classe?.id === classe!.id);
+  const classStudents = allStudents.filter(
+    (s) => (s.classe?.id ?? s.classeId) === classe!.id,
+  );
   const studentsCount =
     classStudents.length > 0
       ? classStudents.length
-      : (classe._count?.inscriptions ?? classe.inscriptions?.length ?? 0);
+      : (classe._count?.inscriptions ?? 0);
 
-  const filteredCourses = allCourses.filter(
-    (c) => c.classe?.id === classe!.id,
+  const coursesFromApi = allCourses.filter(
+    (c) => (c.classe?.id ?? c.classeId) === classe!.id,
   );
   const cours: AdminCourse[] =
-    filteredCourses.length > 0
-      ? filteredCourses
+    coursesFromApi.length > 0
+      ? coursesFromApi
       : (classe.cours ?? []).map((c) => ({
           id: c.id,
           titre: c.titre,
           code: c.code ?? "",
-          volumeHoraire: null,
-          description: null,
-          isActive: c.isActive,
+          description: c.description ?? null,
+          volumeHoraire: c.volumeHoraire ?? 0,
+          isActive: c.isActive ?? false,
+          classeId: classe!.id,
           classe: { id: classe!.id, nom: classe!.nom },
         }));
 
   const courseIds = new Set(cours.map((c) => c.id));
-  const filteredSchedules = allSchedules.filter(
+  const schedulesFromApi = allSchedules.filter(
     (h) =>
-      h.cours?.classe?.id === classe!.id ||
+      (h.cours?.classe?.id ?? h.cours?.classeId) === classe!.id ||
       (h.cours?.id ? courseIds.has(h.cours.id) : false),
   );
   const horaires: AdminSchedule[] =
-    filteredSchedules.length > 0
-      ? filteredSchedules
+    schedulesFromApi.length > 0
+      ? schedulesFromApi
       : (classe.horaires ?? []).map((h) => ({
           id: h.id,
           jourSemaine: h.jourSemaine,
@@ -123,10 +126,11 @@ export default async function AdminClasseDetailPage({
                 id: h.cours.id ?? "",
                 titre: h.cours.titre,
                 code: h.cours.code ?? "",
+                classeId: classe!.id,
                 classe: { id: classe!.id, nom: classe!.nom },
               }
             : null,
-          salle: h.salle ? { id: h.salle.id ?? "", nom: h.salle.nom } : null,
+          salle: h.salle ? { id: h.salle.id, nom: h.salle.nom } : null,
         }));
 
   return (

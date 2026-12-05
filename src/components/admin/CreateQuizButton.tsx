@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { HelpCircle, Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -28,7 +28,7 @@ export function CreateQuizButton({ courses }: CreateQuizButtonProps) {
   const [open, setOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  const [coursId, setCoursId] = useState("");
+  const [coursId, setCoursId] = useState(courses[0]?.id ?? "");
   const [titre, setTitre] = useState("");
   const [description, setDescription] = useState("");
   const [dureeMinutes, setDureeMinutes] = useState("20");
@@ -40,26 +40,36 @@ export function CreateQuizButton({ courses }: CreateQuizButtonProps) {
   const [optionC, setOptionC] = useState("");
   const [correctIndex, setCorrectIndex] = useState("0");
 
+  useEffect(() => {
+    if (!coursId && courses[0]?.id) {
+      setCoursId(courses[0].id);
+    }
+  }, [coursId, courses]);
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!coursId || !titre.trim()) {
-      toast.error("Veuillez sélectionner un cours et saisir le titre du quiz.");
+      toast.error("Veuillez selectionner un cours et saisir le titre du quiz.");
       return;
     }
 
-    const opts = [optionA.trim(), optionB.trim(), optionC.trim()].filter(
-      Boolean,
-    );
-    if (!questionText.trim() || opts.length < 2) {
+    const rawOptions = [optionA.trim(), optionB.trim(), optionC.trim()];
+    const filteredOptions = rawOptions.filter(Boolean);
+    if (!questionText.trim() || filteredOptions.length < 2) {
       toast.error(
-        "Saisissez une question et au moins 2 propositions de réponse.",
+        "Saisissez une question et au moins 2 propositions de reponse.",
       );
       return;
     }
 
-    const parsedCorrect = Number(correctIndex);
+    const chosenRaw = rawOptions[Number(correctIndex)] ?? "";
+    const mappedIndex = chosenRaw
+      ? filteredOptions.indexOf(chosenRaw)
+      : Number(correctIndex);
     const safeCorrect =
-      parsedCorrect >= 0 && parsedCorrect < opts.length ? parsedCorrect : 0;
+      mappedIndex >= 0 && mappedIndex < filteredOptions.length
+        ? mappedIndex
+        : 0;
 
     setSubmitting(true);
     try {
@@ -72,13 +82,13 @@ export function CreateQuizButton({ courses }: CreateQuizButtonProps) {
         questions: [
           {
             question: questionText.trim(),
-            options: opts,
+            options: filteredOptions,
             correctIndex: safeCorrect,
           },
         ],
       });
-      toast.success("Quiz créé et publié pour le cours.");
-      setCoursId("");
+      toast.success("Quiz cree et rattache au cours.");
+      setCoursId(courses[0]?.id ?? "");
       setTitre("");
       setDescription("");
       setQuestionText("");
@@ -92,7 +102,7 @@ export function CreateQuizButton({ courses }: CreateQuizButtonProps) {
       toast.error(
         err instanceof Error
           ? err.message
-          : "Erreur lors de la création du quiz.",
+          : "Erreur lors de la creation du quiz.",
       );
     } finally {
       setSubmitting(false);
@@ -103,7 +113,7 @@ export function CreateQuizButton({ courses }: CreateQuizButtonProps) {
     <>
       <Button variant="accent" onClick={() => setOpen(true)}>
         <Plus className="h-4 w-4" />
-        Créer un Quiz
+        Creer un Quiz
       </Button>
 
       <Dialog
@@ -118,10 +128,10 @@ export function CreateQuizButton({ courses }: CreateQuizButtonProps) {
             className="flex items-center gap-2"
           >
             <HelpCircle className="h-4 w-4 text-accent" />
-            Créer un Quiz évalué
+            Creer un Quiz evalue
           </DialogTitle>
           <DialogDescription>
-            Définissez le cours, la durée, le barème et la question à choix multiples.
+            Rattachez un quiz a un cours existant avec ses questions et reponses.
           </DialogDescription>
         </DialogHeader>
 
@@ -129,18 +139,20 @@ export function CreateQuizButton({ courses }: CreateQuizButtonProps) {
           <DialogBody className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="quiz-cours">Cours concerné</Label>
+                <Label htmlFor="quiz-cours">Cours concerne</Label>
                 <Select
                   id="quiz-cours"
                   value={coursId}
                   onChange={(e) => setCoursId(e.target.value)}
+                  required
                 >
                   <option value="" disabled>
-                    Sélectionnez un cours
+                    Selectionnez un cours
                   </option>
                   {courses.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.code} — {c.titre}
+                      {c.classe?.nom ? ` (${c.classe.nom})` : ""}
                     </option>
                   ))}
                 </Select>
@@ -150,16 +162,17 @@ export function CreateQuizButton({ courses }: CreateQuizButtonProps) {
                 <Label htmlFor="quiz-titre">Titre du Quiz</Label>
                 <Input
                   id="quiz-titre"
-                  placeholder="Ex. Quiz — Complexité algorithmique"
+                  placeholder="Ex. Quiz — Complexite algorithmique"
                   value={titre}
                   onChange={(e) => setTitre(e.target.value)}
+                  required
                 />
               </div>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="quiz-duree">Durée (minutes)</Label>
+                <Label htmlFor="quiz-duree">Duree (minutes)</Label>
                 <Input
                   id="quiz-duree"
                   type="number"
@@ -171,7 +184,7 @@ export function CreateQuizButton({ courses }: CreateQuizButtonProps) {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="quiz-bareme">Barème</Label>
+                <Label htmlFor="quiz-bareme">Bareme</Label>
                 <Input
                   id="quiz-bareme"
                   type="number"
@@ -187,9 +200,10 @@ export function CreateQuizButton({ courses }: CreateQuizButtonProps) {
               <Label htmlFor="quiz-question">Question</Label>
               <Input
                 id="quiz-question"
-                placeholder="Ex. Quelle est la complexité d'une recherche dichotomique ?"
+                placeholder="Ex. Quelle est la complexite d'une recherche dichotomique ?"
                 value={questionText}
                 onChange={(e) => setQuestionText(e.target.value)}
+                required
               />
             </div>
 
@@ -201,6 +215,7 @@ export function CreateQuizButton({ courses }: CreateQuizButtonProps) {
                   placeholder="O(log n)"
                   value={optionA}
                   onChange={(e) => setOptionA(e.target.value)}
+                  required
                 />
               </div>
               <div className="space-y-1">
@@ -210,6 +225,7 @@ export function CreateQuizButton({ courses }: CreateQuizButtonProps) {
                   placeholder="O(n)"
                   value={optionB}
                   onChange={(e) => setOptionB(e.target.value)}
+                  required
                 />
               </div>
               <div className="space-y-1">
@@ -225,7 +241,7 @@ export function CreateQuizButton({ courses }: CreateQuizButtonProps) {
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="quiz-correct">Bonne réponse</Label>
+                <Label htmlFor="quiz-correct">Bonne reponse</Label>
                 <Select
                   id="quiz-correct"
                   value={correctIndex}

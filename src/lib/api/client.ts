@@ -7,20 +7,36 @@
 
 // ---------- Types d'erreurs ----------
 
+function extractErrorMessage(status: number, payload: unknown): string {
+  if (payload && typeof payload === "object") {
+    const obj = payload as { error?: unknown; message?: unknown };
+    if (typeof obj.error === "string" && obj.error.trim()) {
+      return obj.error.trim();
+    }
+    if (typeof obj.message === "string" && obj.message.trim()) {
+      return obj.message.trim();
+    }
+  }
+  if (typeof payload === "string" && payload.trim()) {
+    return payload.trim();
+  }
+  return `Erreur API (${status})`;
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
     public payload: unknown,
     message?: string,
   ) {
-    super(message ?? `API error ${status}`);
+    super(message ?? extractErrorMessage(status, payload));
     this.name = "ApiError";
   }
 }
 
 export class ConflictError extends ApiError {
   constructor(payload: unknown) {
-    super(409, payload, "Conflit detecte");
+    super(409, payload, extractErrorMessage(409, payload));
     this.name = "ConflictError";
   }
 }
@@ -30,21 +46,21 @@ export class RateLimitError extends ApiError {
     payload: unknown,
     public retryAfterSeconds?: number,
   ) {
-    super(429, payload, "Trop de tentatives");
+    super(429, payload, extractErrorMessage(429, payload));
     this.name = "RateLimitError";
   }
 }
 
 export class UnauthorizedError extends ApiError {
   constructor(payload: unknown) {
-    super(401, payload, "Non authentifie");
+    super(401, payload, extractErrorMessage(401, payload));
     this.name = "UnauthorizedError";
   }
 }
 
 export class ForbiddenError extends ApiError {
   constructor(payload: unknown) {
-    super(403, payload, "Acces refuse");
+    super(403, payload, extractErrorMessage(403, payload));
     this.name = "ForbiddenError";
   }
 }
@@ -55,6 +71,8 @@ export interface ApiFetchOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
   /** Si true, ne tente pas le refresh automatique sur 401. */
   skipAuthRefresh?: boolean;
+  /** Si true, ne redirige pas automatiquement vers /login sur 401 cote client. */
+  skipUnauthorizedRedirect?: boolean;
 }
 
 // ---------- Etat interne ----------
@@ -84,6 +102,14 @@ async function attemptRefresh(): Promise<boolean> {
   })();
 
   return refreshPromise;
+}
+
+function redirectToLoginIfNeeded(skipRedirect?: boolean): void {
+  if (skipRedirect || typeof window === "undefined") return;
+  const currentPath = window.location.pathname;
+  if (!currentPath.startsWith("/login")) {
+    window.location.assign("/login");
+  }
 }
 
 // ---------- Resolution URL & Cookies (Client vs RSC) ----------
@@ -122,7 +148,13 @@ function buildRequestInit(
   options: ApiFetchOptions,
   target: { isServer: boolean; cookieHeader?: string },
 ): RequestInit {
-  const { body, skipAuthRefresh: _skip, headers, ...rest } = options;
+  const {
+    body,
+    skipAuthRefresh: _skipRefresh,
+    skipUnauthorizedRedirect: _skipRedirect,
+    headers,
+    ...rest
+  } = options;
 
   const isFormData =
     typeof FormData !== "undefined" && body instanceof FormData;
@@ -176,9 +208,15 @@ async function parsePayload(res: Response): Promise<unknown> {
   return await res.text().catch(() => null);
 }
 
-function throwForStatus(status: number, payload: unknown, res: Response): never {
+function throwForStatus(
+  status: number,
+  payload: unknown,
+  res: Response,
+  skipUnauthorizedRedirect?: boolean,
+): never {
   switch (status) {
     case 401:
+      redirectToLoginIfNeeded(skipUnauthorizedRedirect);
       throw new UnauthorizedError(payload);
     case 403:
       throw new ForbiddenError(payload);
@@ -218,7 +256,12 @@ export async function apiFetch<T = unknown>(
 
   if (!res.ok) {
     const payload = await parsePayload(res);
-    throwForStatus(res.status, payload, res);
+    throwForStatus(
+      res.status,
+      payload,
+      res,
+      options.skipUnauthorizedRedirect,
+    );
   }
 
   if (res.status === 204 || res.status === 205) {
@@ -257,7 +300,12 @@ export async function apiFetchBlob(
 
   if (!res.ok) {
     const payload = await parsePayload(res);
-    throwForStatus(res.status, payload, res);
+    throwForStatus(
+      res.status,
+      payload,
+      res,
+      options.skipUnauthorizedRedirect,
+    );
   }
 
   return await res.blob();

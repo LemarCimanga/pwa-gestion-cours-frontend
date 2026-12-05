@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FileText, FileUp, Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -32,11 +32,17 @@ export function CreateTpButton({ courses }: CreateTpButtonProps) {
   const [open, setOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  const [coursId, setCoursId] = useState("");
+  const [coursId, setCoursId] = useState(courses[0]?.id ?? "");
   const [titre, setTitre] = useState("");
-  const [description, setDescription] = useState("");
+  const [consignes, setConsignes] = useState("");
   const [dateLimite, setDateLimite] = useState("");
   const [pdfFile, setPdfFile] = useState<File | null>(null);
+
+  useEffect(() => {
+    if (!coursId && courses[0]?.id) {
+      setCoursId(courses[0].id);
+    }
+  }, [coursId, courses]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0] ?? null;
@@ -48,7 +54,7 @@ export function CreateTpButton({ courses }: CreateTpButtonProps) {
       file.type !== "application/pdf" &&
       !file.name.toLowerCase().endsWith(".pdf")
     ) {
-      toast.error("Veuillez sélectionner un fichier au format PDF.");
+      toast.error("Veuillez selectionner un fichier au format PDF.");
       e.target.value = "";
       return;
     }
@@ -58,7 +64,7 @@ export function CreateTpButton({ courses }: CreateTpButtonProps) {
   const handleCreateTp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!coursId || !titre.trim()) {
-      toast.error("Veuillez sélectionner un cours et saisir le titre du TP.");
+      toast.error("Veuillez selectionner un cours et saisir le titre du TP.");
       return;
     }
 
@@ -72,11 +78,16 @@ export function CreateTpButton({ courses }: CreateTpButtonProps) {
         ressourceNomFichier = pdfFile.name;
       }
 
+      const isoDeadline = dateLimite
+        ? new Date(dateLimite).toISOString()
+        : undefined;
+
       await createAdminTp({
         coursId,
         titre: titre.trim(),
-        description: description.trim() || undefined,
-        dateLimite: dateLimite || undefined,
+        consignes: consignes.trim() || undefined,
+        description: consignes.trim() || undefined,
+        dateLimite: isoDeadline,
         ressourceNomFichier,
         ressourcePdfBase64,
         ressourceUrl: ressourcePdfBase64,
@@ -84,19 +95,19 @@ export function CreateTpButton({ courses }: CreateTpButtonProps) {
 
       toast.success(
         pdfFile
-          ? `TP déposé avec le fichier PDF « ${pdfFile.name} ».`
-          : "TP déposé et publié pour les étudiants.",
+          ? `TP depose avec le fichier PDF « ${pdfFile.name} ».`
+          : "TP depose et publie pour le cours.",
       );
-      setCoursId("");
+      setCoursId(courses[0]?.id ?? "");
       setTitre("");
-      setDescription("");
+      setConsignes("");
       setDateLimite("");
       setPdfFile(null);
       setOpen(false);
       router.refresh();
     } catch (err) {
       toast.error(
-        err instanceof Error ? err.message : "Erreur lors du dépôt du TP.",
+        err instanceof Error ? err.message : "Erreur lors du depot du TP.",
       );
     } finally {
       setSubmitting(false);
@@ -107,7 +118,7 @@ export function CreateTpButton({ courses }: CreateTpButtonProps) {
     <>
       <Button variant="primary" onClick={() => setOpen(true)}>
         <Plus className="h-4 w-4" />
-        Déposer un TP (PDF)
+        Deposer un TP (PDF)
       </Button>
 
       <Dialog
@@ -119,28 +130,30 @@ export function CreateTpButton({ courses }: CreateTpButtonProps) {
         <DialogHeader withCloseButton={false}>
           <DialogTitle id="create-tp-title" className="flex items-center gap-2">
             <FileUp className="h-4 w-4 text-primary" />
-            Déposer un Travail Pratique (Fichier PDF)
+            Deposer un Travail Pratique
           </DialogTitle>
           <DialogDescription>
-            Déposez le fichier PDF du TP pour un cours : le système le traite comme document rempli/déposé pour les étudiants.
+            Rattachez un TP a un cours existant (titre, consignes, date limite et optionnellement un PDF).
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleCreateTp}>
           <DialogBody className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="tp-cours">Cours concerné</Label>
+              <Label htmlFor="tp-cours">Cours concerne</Label>
               <Select
                 id="tp-cours"
                 value={coursId}
                 onChange={(e) => setCoursId(e.target.value)}
+                required
               >
                 <option value="" disabled>
-                  Sélectionnez un cours
+                  Selectionnez un cours
                 </option>
                 {courses.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.code} — {c.titre}
+                    {c.classe?.nom ? ` (${c.classe.nom})` : ""}
                   </option>
                 ))}
               </Select>
@@ -150,9 +163,10 @@ export function CreateTpButton({ courses }: CreateTpButtonProps) {
               <Label htmlFor="tp-titre">Titre du TP</Label>
               <Input
                 id="tp-titre"
-                placeholder="Ex. TP 1 — Modélisation relationnelle SQL"
+                placeholder="Ex. TP 1 — Modelisation relationnelle SQL"
                 value={titre}
                 onChange={(e) => setTitre(e.target.value)}
+                required
               />
             </div>
 
@@ -168,7 +182,7 @@ export function CreateTpButton({ courses }: CreateTpButtonProps) {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="tp-pdf">Fichier TP (PDF)</Label>
+                <Label htmlFor="tp-pdf">Fichier TP (PDF optionnel)</Label>
                 <Input
                   id="tp-pdf"
                   type="file"
@@ -180,23 +194,23 @@ export function CreateTpButton({ courses }: CreateTpButtonProps) {
 
             {pdfFile && (
               <div className="flex items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-foreground">
-                <FileText className="h-4 w-4 text-primary shrink-0" />
+                <FileText className="h-4 w-4 shrink-0 text-primary" />
                 <span className="truncate font-medium">{pdfFile.name}</span>
-                <span className="font-mono text-muted shrink-0">
-                  ({Math.max(1, Math.round(pdfFile.size / 1024))} Ko — PDF prêt)
+                <span className="shrink-0 font-mono text-muted">
+                  ({Math.max(1, Math.round(pdfFile.size / 1024))} Ko — PDF pret)
                 </span>
               </div>
             )}
 
             <div className="space-y-2">
-              <Label htmlFor="tp-description">Consignes / Remarques</Label>
+              <Label htmlFor="tp-consignes">Consignes</Label>
               <textarea
-                id="tp-description"
+                id="tp-consignes"
                 rows={4}
-                placeholder="Précisez les consignes, critères d'évaluation ou remarques sur le PDF..."
+                placeholder="Precisez les consignes et criteres d'evaluation du TP..."
                 className="flex w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground transition-colors duration-fast placeholder:text-subtle focus-visible:border-primary disabled:cursor-not-allowed disabled:opacity-50"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
+                value={consignes}
+                onChange={(e) => setConsignes(e.target.value)}
               />
             </div>
           </DialogBody>
@@ -217,7 +231,7 @@ export function CreateTpButton({ courses }: CreateTpButtonProps) {
                   className="mr-2 h-4 w-4 animate-spin"
                 />
               )}
-              Déposer le TP
+              Deposer le TP
             </Button>
           </DialogFooter>
         </form>

@@ -51,7 +51,9 @@ export default function AdminGradeDetailPage({ params }: GradeDetailPageProps) {
       .then((data) => {
         if (!active) return;
         setEvaluation(data);
-        setVisibilityDurationHours(data.visibilityDurationHours ?? 24);
+        setVisibilityDurationHours(
+          Math.min(24, Math.max(1, data.visibilityDurationHours ?? 24)),
+        );
         const initial: Record<string, DraftNote> = {};
         for (const row of data.notes ?? []) {
           initial[row.inscriptionId] = {
@@ -101,8 +103,8 @@ export default function AdminGradeDetailPage({ params }: GradeDetailPageProps) {
     e.preventDefault();
     if (!evaluation) return;
 
-    const bareme = evaluation.bareme ?? 20;
-    const notesPayload: Array<{
+    const bareme = evaluation.bareme ?? evaluation.maxPoints ?? 20;
+    const cotesPayload: Array<{
       inscriptionId: string;
       valeur: number;
       commentaire?: string;
@@ -115,21 +117,23 @@ export default function AdminGradeDetailPage({ params }: GradeDetailPageProps) {
         toast.error(`Cote invalide (doit être comprise entre 0 et ${bareme}).`);
         return;
       }
-      notesPayload.push({
+      cotesPayload.push({
         inscriptionId,
         valeur: num,
         commentaire: draft.commentaire.trim() || undefined,
       });
     }
 
+    const clampedHours = Math.min(24, Math.max(1, visibilityDurationHours));
+
     setSubmitting(true);
     try {
       await publishGrade(id, {
-        visibilityDurationHours,
-        notes: notesPayload,
+        visibilityDurationHours: clampedHours,
+        cotes: cotesPayload,
       });
       toast.success(
-        `Cotes enregistrées et publiées (${visibilityDurationHours}h côté étudiant, conservées côté Prof/Staff).`,
+        `Cotes enregistrées et publiées (${clampedHours}h côté étudiant, conservées côté Prof/Staff).`,
       );
       router.refresh();
     } catch (err) {
@@ -151,7 +155,7 @@ export default function AdminGradeDetailPage({ params }: GradeDetailPageProps) {
   }
 
   const rows = evaluation?.notes ?? [];
-  const bareme = evaluation?.bareme ?? 20;
+  const bareme = evaluation?.bareme ?? evaluation?.maxPoints ?? 20;
 
   return (
     <div className="space-y-6">

@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
+  Award,
   BookOpen,
-  Calendar,
   ClipboardCheck,
+  FileUp,
   School,
   Users,
 } from "lucide-react";
@@ -16,6 +17,9 @@ import {
   fetchAdminStudents,
   fetchAdminClasses,
   fetchAdminCourses,
+  type AdminClasse,
+  type AdminCourse,
+  type Inscription,
 } from "@/lib/api/admin";
 import { ROUTES } from "@/lib/constants";
 
@@ -25,12 +29,21 @@ export const metadata: Metadata = {
   title: "Tableau de bord",
 };
 
+function normalizeStatut(statut?: string | null): string {
+  const value = (statut ?? "").trim().toUpperCase();
+  if (value === "APPROVED") return "VALIDEE";
+  if (value === "PENDING") return "EN_ATTENTE";
+  if (value === "REJECTED") return "REJETEE";
+  if (value === "DISABLED") return "BLOQUEE";
+  return value;
+}
+
 export default async function AdminDashboardPage() {
   const session = await useSessionServer();
 
-  let students: Awaited<ReturnType<typeof fetchAdminStudents>> = [];
-  let classes: Awaited<ReturnType<typeof fetchAdminClasses>> = [];
-  let courses: Awaited<ReturnType<typeof fetchAdminCourses>> = [];
+  let students: Inscription[] = [];
+  let classes: AdminClasse[] = [];
+  let courses: AdminCourse[] = [];
 
   try {
     const [studentsData, classesData, coursesData] = await Promise.all([
@@ -46,10 +59,10 @@ export default async function AdminDashboardPage() {
   }
 
   const pendingStudents = students.filter(
-    (s) => s.statut === "PENDING",
+    (s) => normalizeStatut(s.statut) === "EN_ATTENTE",
   ).length;
   const activeStudents = students.filter(
-    (s) => s.statut === "APPROVED",
+    (s) => normalizeStatut(s.statut) === "VALIDEE",
   ).length;
 
   const firstName = session?.name?.split(" ")[0] ?? "Admin";
@@ -58,23 +71,23 @@ export default async function AdminDashboardPage() {
     <div className="space-y-8">
       <PageHeader
         title={`Bonjour, ${firstName}`}
-        description="Vue d'ensemble de votre cabinet academique."
+        description="Vue d'ensemble de votre espace pedagogique centralise par classe."
       />
 
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
-          label="Etudiants approuves"
+          label="Etudiants valides"
           value={activeStudents}
           icon={Users}
           variant="primary"
-          href={ROUTES.ADMIN.STUDENTS}
+          href={ROUTES.ADMIN.CLASSES}
         />
         <StatCard
           label="En attente"
           value={pendingStudents}
           icon={ClipboardCheck}
           variant="warning"
-          href={ROUTES.ADMIN.STUDENTS}
+          href={ROUTES.ADMIN.CLASSES}
         />
         <StatCard
           label="Classes"
@@ -88,7 +101,7 @@ export default async function AdminDashboardPage() {
           value={courses.length}
           icon={BookOpen}
           variant="success"
-          href={ROUTES.ADMIN.COURSES}
+          href={ROUTES.ADMIN.CLASSES}
         />
       </section>
 
@@ -98,10 +111,10 @@ export default async function AdminDashboardPage() {
             Inscriptions en attente
           </h2>
           <Link
-            href={ROUTES.ADMIN.STUDENTS}
+            href={ROUTES.ADMIN.CLASSES}
             className="text-sm font-medium text-primary underline-offset-4 hover:underline"
           >
-            Voir tout
+            Gerer via Classes
           </Link>
         </div>
 
@@ -116,7 +129,8 @@ export default async function AdminDashboardPage() {
             <p className="p-4 text-sm text-muted">
               <strong className="text-foreground">{pendingStudents}</strong>{" "}
               inscription
-              {pendingStudents > 1 ? "s" : ""} en attente de validation.
+              {pendingStudents > 1 ? "s" : ""} en attente de validation dans
+              les classes.
             </p>
           </div>
         )}
@@ -124,58 +138,58 @@ export default async function AdminDashboardPage() {
 
       <section>
         <h2 className="mb-4 text-lg font-semibold text-foreground">
-          Raccourcis
+          Raccourcis pedagogiques
         </h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Link
-            href={ROUTES.ADMIN.STUDENTS}
-            className="card flex items-center gap-3 p-4 hover:bg-surface-hover"
-          >
-            <div className="flex h-10 w-10 items-center justify-center rounded-md bg-primary/10 text-primary">
-              <Users className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-sm font-semibold text-foreground">Etudiants</p>
-              <p className="text-xs text-muted">Gerer les inscriptions</p>
-            </div>
-          </Link>
-
           <Link
             href={ROUTES.ADMIN.CLASSES}
             className="card flex items-center gap-3 p-4 hover:bg-surface-hover"
           >
-            <div className="flex h-10 w-10 items-center justify-center rounded-md bg-info/10 text-info">
+            <div className="flex h-10 w-10 items-center justify-center rounded-md bg-primary/10 text-primary">
               <School className="h-5 w-5" />
             </div>
             <div>
               <p className="text-sm font-semibold text-foreground">Classes</p>
-              <p className="text-xs text-muted">Gerer les promotions</p>
+              <p className="text-xs text-muted">Cours, horaires & etudiants</p>
             </div>
           </Link>
 
           <Link
-            href={ROUTES.ADMIN.COURSES}
+            href={ROUTES.ADMIN.GRADES}
+            className="card flex items-center gap-3 p-4 hover:bg-surface-hover"
+          >
+            <div className="flex h-10 w-10 items-center justify-center rounded-md bg-info/10 text-info">
+              <Award className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-foreground">Cotes</p>
+              <p className="text-xs text-muted">Evaluations & publication 24h</p>
+            </div>
+          </Link>
+
+          <Link
+            href={ROUTES.ADMIN.EVALUATIONS_TP_QUIZ}
             className="card flex items-center gap-3 p-4 hover:bg-surface-hover"
           >
             <div className="flex h-10 w-10 items-center justify-center rounded-md bg-success/10 text-success">
-              <BookOpen className="h-5 w-5" />
+              <FileUp className="h-5 w-5" />
             </div>
             <div>
-              <p className="text-sm font-semibold text-foreground">Cours</p>
-              <p className="text-xs text-muted">Gerer le catalogue</p>
+              <p className="text-sm font-semibold text-foreground">TP & Quiz</p>
+              <p className="text-xs text-muted">Sujets & quiz par cours</p>
             </div>
           </Link>
 
           <Link
-            href={ROUTES.ADMIN.SCHEDULES}
+            href={ROUTES.ADMIN.ATTENDANCES}
             className="card flex items-center gap-3 p-4 hover:bg-surface-hover"
           >
             <div className="flex h-10 w-10 items-center justify-center rounded-md bg-accent/10 text-accent">
-              <Calendar className="h-5 w-5" />
+              <ClipboardCheck className="h-5 w-5" />
             </div>
             <div>
-              <p className="text-sm font-semibold text-foreground">Horaires</p>
-              <p className="text-xs text-muted">Planifier les cours</p>
+              <p className="text-sm font-semibold text-foreground">Presences</p>
+              <p className="text-xs text-muted">Seances, appel & export PDF</p>
             </div>
           </Link>
         </div>

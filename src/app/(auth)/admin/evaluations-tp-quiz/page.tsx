@@ -19,24 +19,58 @@ import {
   fetchAdminCourses,
   fetchAdminQuizzes,
   fetchAdminTps,
+  type AdminCourse,
+  type AdminQuiz,
+  type AdminTp,
 } from "@/lib/api/admin";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
-  title: "Dépôt TP & Quiz — Prof / Staff",
+  title: "Depot TP & Quiz — Prof / Staff",
 };
+
+function formatCourseLabel(
+  cours: { id: string; titre: string; code: string } | null | undefined,
+  coursId: string | null | undefined,
+  coursesById: Map<string, AdminCourse>,
+): string {
+  if (cours) {
+    const parentCourse = coursesById.get(cours.id);
+    const classSuffix = parentCourse?.classe?.nom
+      ? ` · ${parentCourse.classe.nom}`
+      : "";
+    return `${cours.code} — ${cours.titre}${classSuffix}`;
+  }
+  if (coursId) {
+    const matched = coursesById.get(coursId);
+    if (matched) {
+      const classSuffix = matched.classe?.nom
+        ? ` · ${matched.classe.nom}`
+        : "";
+      return `${matched.code} — ${matched.titre}${classSuffix}`;
+    }
+    return coursId;
+  }
+  return "—";
+}
 
 export default async function AdminTpAndQuizPage() {
   const [courses, tps, quizzes] = await Promise.all([
-    fetchAdminCourses().catch(() => []),
-    fetchAdminTps(),
-    fetchAdminQuizzes(),
+    fetchAdminCourses().catch(() => [] as AdminCourse[]),
+    fetchAdminTps().catch(() => [] as AdminTp[]),
+    fetchAdminQuizzes().catch(() => [] as AdminQuiz[]),
   ]);
+
+  const coursesById = new Map<string, AdminCourse>(
+    courses.map((course) => [course.id, course]),
+  );
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Dépôt des TP & Quiz"
-        description="Déposez les travaux pratiques et créez les quiz destinés aux étudiants par cours."
+        title="Depot des TP & Quiz"
+        description="Deposez les travaux pratiques et creez les quiz rattaches a chaque cours de classe."
         action={
           <div className="flex flex-wrap gap-2">
             <CreateTpButton courses={courses} />
@@ -61,8 +95,8 @@ export default async function AdminTpAndQuizPage() {
           {tps.length === 0 ? (
             <EmptyState
               icon={FileUp}
-              title="Aucun TP déposé"
-              description="Cliquez sur « Déposer un TP » pour publier un sujet pour un cours."
+              title="Aucun TP depose"
+              description="Cliquez sur « Deposer un TP » pour publier un sujet lie a un cours."
               action={<CreateTpButton courses={courses} />}
             />
           ) : (
@@ -70,39 +104,40 @@ export default async function AdminTpAndQuizPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>TP</TableHead>
-                  <TableHead>Cours</TableHead>
-                  <TableHead>Échéance</TableHead>
+                  <TableHead>Cours / Classe</TableHead>
+                  <TableHead>Echeance</TableHead>
                   <TableHead>Ressource</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {tps.map((tp) => (
-                  <TableRow key={tp.id}>
-                    <TableCell>
-                      <p className="font-medium text-foreground">{tp.titre}</p>
-                      {tp.description && (
-                        <p className="text-xs text-muted line-clamp-1">
-                          {tp.description}
-                        </p>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-muted">
-                      {tp.cours
-                        ? `${tp.cours.code} — ${tp.cours.titre}`
-                        : tp.coursId ?? "—"}
-                    </TableCell>
-                    <TableCell className="font-mono text-xs text-muted">
-                      {tp.dateLimite ?? "—"}
-                    </TableCell>
-                    <TableCell>
-                      {tp.ressourceUrl ? (
-                        <Badge variant="info">Lien joint</Badge>
-                      ) : (
-                        <span className="text-xs text-muted">Texte</span>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
+                {tps.map((tp) => {
+                  const resumeTexte = tp.consignes ?? tp.description;
+                  return (
+                    <TableRow key={tp.id}>
+                      <TableCell>
+                        <p className="font-medium text-foreground">{tp.titre}</p>
+                        {resumeTexte && (
+                          <p className="line-clamp-1 text-xs text-muted">
+                            {resumeTexte}
+                          </p>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-muted">
+                        {formatCourseLabel(tp.cours, tp.coursId, coursesById)}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs text-muted">
+                        {tp.dateLimite ?? "—"}
+                      </TableCell>
+                      <TableCell>
+                        {tp.ressourceUrl || tp.ressourcePdfBase64 ? (
+                          <Badge variant="info">Fichier / Lien</Badge>
+                        ) : (
+                          <span className="text-xs text-muted">Consignes</span>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           )}
@@ -112,8 +147,8 @@ export default async function AdminTpAndQuizPage() {
           {quizzes.length === 0 ? (
             <EmptyState
               icon={HelpCircle}
-              title="Aucun quiz créé"
-              description="Cliquez sur « Créer un Quiz » pour préparer une évaluation interactive."
+              title="Aucun quiz cree"
+              description="Cliquez sur « Creer un Quiz » pour preparer une evaluation liee a un cours."
               action={<CreateQuizButton courses={courses} />}
             />
           ) : (
@@ -121,9 +156,9 @@ export default async function AdminTpAndQuizPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Quiz</TableHead>
-                  <TableHead>Cours</TableHead>
-                  <TableHead>Durée</TableHead>
-                  <TableHead>Barème</TableHead>
+                  <TableHead>Cours / Classe</TableHead>
+                  <TableHead>Duree</TableHead>
+                  <TableHead>Bareme</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -133,9 +168,7 @@ export default async function AdminTpAndQuizPage() {
                       {q.titre}
                     </TableCell>
                     <TableCell className="text-muted">
-                      {q.cours
-                        ? `${q.cours.code} — ${q.cours.titre}`
-                        : q.coursId ?? "—"}
+                      {formatCourseLabel(q.cours, q.coursId, coursesById)}
                     </TableCell>
                     <TableCell className="font-mono text-xs text-muted">
                       {q.dureeMinutes ? `${q.dureeMinutes} min` : "—"}

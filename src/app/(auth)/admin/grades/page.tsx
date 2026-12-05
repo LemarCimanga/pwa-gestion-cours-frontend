@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Award, Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 
@@ -35,6 +35,7 @@ interface GradeDraftRow {
   inscriptionId: string;
   studentLabel: string;
   matricule: string;
+  classeLabel: string;
   valeur: string;
   commentaire: string;
 }
@@ -54,7 +55,7 @@ export default function AdminGradesPage() {
 
   const [loading, setLoading] = useState(true);
 
-  // Création d'évaluation (POST /api/admin/grades)
+  // Creation d'evaluation (POST /api/admin/grades)
   const [titre, setTitre] = useState("");
   const [typeEval, setTypeEval] = useState("");
   const [bareme, setBareme] = useState("20");
@@ -90,20 +91,6 @@ export default function AdminGradesPage() {
       if (firstGrade) {
         setSelectedGradeId((prev) => prev || firstGrade.id);
       }
-
-      setDraftRows((prev) => {
-        const prevMap = new Map(prev.map((r) => [r.inscriptionId, r]));
-        return loadedStudents.map((st) => {
-          const existing = prevMap.get(st.id);
-          return {
-            inscriptionId: st.id,
-            studentLabel: formatStudentLabel(st),
-            matricule: st.etudiant?.matricule ?? "-",
-            valeur: existing?.valeur ?? "",
-            commentaire: existing?.commentaire ?? "",
-          };
-        });
-      });
     } catch (err) {
       toast.error(
         err instanceof ApiError
@@ -118,6 +105,43 @@ export default function AdminGradesPage() {
   useEffect(() => {
     void loadInitialData();
   }, [loadInitialData]);
+
+  const selectedGrade = useMemo(
+    () => grades.find((g) => g.id === selectedGradeId) ?? null,
+    [grades, selectedGradeId],
+  );
+
+  // Rattachement indirect a la classe via le cours
+  const activeClasseId = useMemo(() => {
+    const gradeCourseId = selectedGrade?.cours?.id ?? selectedGrade?.coursId;
+    const targetCourse =
+      courses.find((c) => c.id === (gradeCourseId || coursId)) ?? null;
+    return targetCourse?.classe?.id ?? targetCourse?.classeId ?? null;
+  }, [selectedGrade, courses, coursId]);
+
+  useEffect(() => {
+    const filteredStudents = activeClasseId
+      ? students.filter((st) => st.classe?.id === activeClasseId)
+      : students;
+
+    const sourceList =
+      filteredStudents.length > 0 ? filteredStudents : students;
+
+    setDraftRows((prev) => {
+      const prevMap = new Map(prev.map((r) => [r.inscriptionId, r]));
+      return sourceList.map((st) => {
+        const existing = prevMap.get(st.id);
+        return {
+          inscriptionId: st.id,
+          studentLabel: formatStudentLabel(st),
+          matricule: st.etudiant?.matricule ?? "-",
+          classeLabel: st.classe?.nom ?? "-",
+          valeur: existing?.valeur ?? "",
+          commentaire: existing?.commentaire ?? "",
+        };
+      });
+    });
+  }, [students, activeClasseId]);
 
   const handleCreateGrade = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -146,6 +170,7 @@ export default function AdminGradesPage() {
         coursId: coursId.trim(),
         titre: titre.trim(),
         ...(typeEval.trim() ? { type: typeEval.trim() } : {}),
+        maxPoints: parsedBareme,
         bareme: parsedBareme,
         visibilityDurationHours: parsedDuration,
       });
@@ -185,6 +210,7 @@ export default function AdminGradesPage() {
         inscriptionId: "",
         studentLabel: `Inscription #${prev.length + 1}`,
         matricule: "-",
+        classeLabel: "-",
         valeur: "",
         commentaire: "",
       },
@@ -204,7 +230,7 @@ export default function AdminGradesPage() {
       Math.max(1, Number(publishDurationHours) || 24),
     );
 
-    const notesPayload = draftRows
+    const cotesPayload = draftRows
       .filter(
         (row) =>
           row.inscriptionId.trim() !== "" && row.valeur.trim() !== "",
@@ -218,7 +244,7 @@ export default function AdminGradesPage() {
       }))
       .filter((item) => !Number.isNaN(item.valeur));
 
-    if (notesPayload.length === 0) {
+    if (cotesPayload.length === 0) {
       toast.error("Saisissez au moins une cote valide pour publier.");
       return;
     }
@@ -227,10 +253,10 @@ export default function AdminGradesPage() {
     try {
       await publishGrade(selectedGradeId, {
         visibilityDurationHours: duration,
-        notes: notesPayload,
+        cotes: cotesPayload,
       });
       toast.success(
-        `${notesPayload.length} cote(s) publiee(s) (visibilite : ${duration}h max).`,
+        `${cotesPayload.length} cote(s) publiee(s) (visibilite : ${duration}h max).`,
       );
       await loadInitialData();
     } catch (err) {
@@ -248,11 +274,10 @@ export default function AdminGradesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Evaluations & Cotes"
-        description="Creez des evaluations et publiez les cotes (visibilite jusqu'a 24h)."
+        description="Creez des evaluations par cours et publiez les cotes (visibilite jusqu'a 24h)."
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Creation d'evaluation */}
         <form
           onSubmit={handleCreateGrade}
           className="space-y-4 rounded-md border border-border bg-surface p-5"
@@ -285,6 +310,7 @@ export default function AdminGradesPage() {
                   {courses.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.titre} ({c.code})
+                      {c.classe?.nom ? ` — ${c.classe.nom}` : ""}
                     </option>
                   ))}
                 </Select>
@@ -314,7 +340,7 @@ export default function AdminGradesPage() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="grade-bareme">Bareme</Label>
+              <Label htmlFor="grade-bareme">Bareme / Max points</Label>
               <Input
                 id="grade-bareme"
                 type="number"
@@ -349,7 +375,6 @@ export default function AdminGradesPage() {
           </div>
         </form>
 
-        {/* Liste des evaluations */}
         <div className="space-y-4 rounded-md border border-border bg-surface p-5">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold text-foreground">
@@ -368,43 +393,46 @@ export default function AdminGradesPage() {
             />
           ) : (
             <div className="max-h-72 space-y-2 overflow-y-auto">
-              {grades.map((g) => (
-                <div
-                  key={g.id}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => setSelectedGradeId(g.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      setSelectedGradeId(g.id);
-                    }
-                  }}
-                  className={`cursor-pointer rounded-md border p-3 text-sm transition-colors duration-fast ${
-                    selectedGradeId === g.id
-                      ? "border-primary bg-primary/5"
-                      : "border-border hover:bg-surface-hover"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-foreground">
-                      {g.titre}
-                    </span>
-                    <Badge variant="default">/{g.bareme}</Badge>
+              {grades.map((g) => {
+                const maxPts = g.maxPoints ?? g.bareme ?? 20;
+                return (
+                  <div
+                    key={g.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setSelectedGradeId(g.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelectedGradeId(g.id);
+                      }
+                    }}
+                    className={`cursor-pointer rounded-md border p-3 text-sm transition-colors duration-fast ${
+                      selectedGradeId === g.id
+                        ? "border-primary bg-primary/5"
+                        : "border-border hover:bg-surface-hover"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium text-foreground">
+                        {g.titre}
+                      </span>
+                      <Badge variant="default">/{maxPts}</Badge>
+                    </div>
+                    <div className="mt-1 text-xs text-muted">
+                      {g.cours?.titre ?? g.coursId ?? "Cours"}
+                      {g.cours?.classe?.nom ? ` · ${g.cours.classe.nom}` : ""}{" "}
+                      &middot; Visibilite : {g.visibilityDurationHours ?? 24}h
+                      {g.publishedAt ? " · Publiee" : ""}
+                    </div>
                   </div>
-                  <div className="mt-1 text-xs text-muted">
-                    {g.cours?.titre ?? g.coursId ?? "Cours"} &middot; Visibilite :{" "}
-                    {g.visibilityDurationHours}h
-                    {g.publishedAt ? " · Publiee" : ""}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
       </div>
 
-      {/* Publication des cotes */}
       <form
         onSubmit={handlePublishGrades}
         className="space-y-4 rounded-md border border-border bg-surface p-5"
@@ -415,7 +443,7 @@ export default function AdminGradesPage() {
               Publier des cotes
             </h2>
             <p className="text-xs text-muted">
-              Saisissez les notes par inscription puis publiez.
+              Saisissez les notes par inscription puis publiez (maximum 24h).
             </p>
           </div>
 
@@ -431,7 +459,7 @@ export default function AdminGradesPage() {
                 <option value="">-- Choisir --</option>
                 {grades.map((g) => (
                   <option key={g.id} value={g.id}>
-                    {g.titre} (/{g.bareme})
+                    {g.titre} (/{g.maxPoints ?? g.bareme ?? 20})
                   </option>
                 ))}
               </Select>
@@ -473,6 +501,7 @@ export default function AdminGradesPage() {
               <TableRow>
                 <TableHead>Etudiant / Inscription ID</TableHead>
                 <TableHead>Matricule</TableHead>
+                <TableHead>Classe</TableHead>
                 <TableHead>Cote</TableHead>
                 <TableHead>Commentaire</TableHead>
               </TableRow>
@@ -496,6 +525,9 @@ export default function AdminGradesPage() {
                   </TableCell>
                   <TableCell className="font-mono text-xs text-muted">
                     {row.matricule}
+                  </TableCell>
+                  <TableCell className="text-xs text-muted">
+                    {row.classeLabel}
                   </TableCell>
                   <TableCell>
                     <Input

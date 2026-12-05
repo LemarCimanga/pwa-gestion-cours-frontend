@@ -30,7 +30,7 @@ import {
 } from "@/lib/api/admin";
 import { ATTENDANCE_LABELS, ATTENDANCE_STATUS } from "@/lib/constants";
 
-type AttendanceStatut = MarkAttendanceInput["records"][number]["statut"];
+type AttendanceStatut = MarkAttendanceInput["presences"][number]["statut"];
 
 interface AttendanceDetailRow {
   inscriptionId: string;
@@ -48,6 +48,13 @@ function formatStudentLabel(s: Inscription): string {
   );
 }
 
+function getSessionTitle(session: AdminAttendanceSession | null): string {
+  if (!session) return "Detail de la seance";
+  const label = session.theme || session.sujet || "Seance";
+  const rawDate = session.dateSeance ?? session.date ?? "";
+  return rawDate ? `${label} (${rawDate.slice(0, 10)})` : label;
+}
+
 export default function AdminAttendanceDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -63,8 +70,8 @@ export default function AdminAttendanceDetailPage() {
     setLoading(true);
     try {
       const [sessions, students] = await Promise.all([
-        fetchAdminAttendances().catch(() => []),
-        fetchAdminStudents().catch(() => []),
+        fetchAdminAttendances().catch(() => [] as AdminAttendanceSession[]),
+        fetchAdminStudents().catch(() => [] as Inscription[]),
       ]);
 
       const foundSession = sessions.find((s) => s.id === id) ?? null;
@@ -127,7 +134,7 @@ export default function AdminAttendanceDetailPage() {
       return;
     }
 
-    const records: MarkAttendanceInput["records"] = rows
+    const presences: MarkAttendanceInput["presences"] = rows
       .filter((r) => r.inscriptionId.trim() !== "")
       .map((r) => ({
         inscriptionId: r.inscriptionId.trim(),
@@ -135,15 +142,15 @@ export default function AdminAttendanceDetailPage() {
         motif: r.motif.trim() || undefined,
       }));
 
-    if (records.length === 0) {
+    if (presences.length === 0) {
       toast.error("Ajoutez au moins une inscription avant d'enregistrer.");
       return;
     }
 
     setSaving(true);
     try {
-      await markAttendance(id, { records });
-      toast.success(`Appel enregistre (${records.length} etudiant(s)).`);
+      await markAttendance(id, { presences });
+      toast.success(`Appel enregistre (${presences.length} etudiant(s)).`);
       router.refresh();
     } catch (err) {
       toast.error(
@@ -156,15 +163,13 @@ export default function AdminAttendanceDetailPage() {
     }
   };
 
+  const statusKeys = Object.keys(ATTENDANCE_STATUS) as AttendanceStatut[];
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-4">
         <PageHeader
-          title={
-            session
-              ? `${session.theme || "Seance"} (${session.dateSeance.slice(0, 10)})`
-              : "Detail de la seance"
-          }
+          title={getSessionTitle(session)}
           description={
             session?.cours
               ? `${session.cours.titre} (${session.cours.code})`
@@ -250,9 +255,7 @@ export default function AdminAttendanceDetailPage() {
                       }
                       className="w-40"
                     >
-                      {(
-                        Object.keys(ATTENDANCE_STATUS) as AttendanceStatut[]
-                      ).map((st) => (
+                      {statusKeys.map((st) => (
                         <option key={st} value={st}>
                           {ATTENDANCE_LABELS[st]}
                         </option>

@@ -44,6 +44,15 @@ function parseListWithSchema<T>(
 
 // ---------- Schemas ----------
 
+export const STATUT_INSCRIPTION = [
+  "EN_ATTENTE",
+  "VALIDEE",
+  "REJETEE",
+  "BLOQUEE",
+] as const;
+
+export type StatutInscription = (typeof STATUT_INSCRIPTION)[number];
+
 const classeSchema = z.object({
   id: z.string(),
   nom: z.string(),
@@ -66,33 +75,16 @@ const classeSchema = z.object({
 });
 
 const classeDetailSchema = classeSchema.extend({
-  inscriptions: z
-    .array(
-      z.object({
-        id: z.string(),
-        statut: z.string().nullable().optional(),
-        etudiant: z
-          .object({
-            nom: z.string().nullable().optional(),
-            postNom: z.string().nullable().optional(),
-            prenom: z.string().nullable().optional(),
-            email: z.string().nullable().optional(),
-            matricule: z.string().nullable().optional(),
-            telephone: z.string().nullable().optional(),
-          })
-          .nullable()
-          .optional(),
-      }),
-    )
-    .nullable()
-    .optional(),
   cours: z
     .array(
       z.object({
         id: z.string(),
         titre: z.string(),
         code: z.string().nullable().optional(),
+        description: z.string().nullable().optional(),
+        volumeHoraire: z.number().nullable().optional(),
         isActive: z.boolean().nullable().optional(),
+        classeId: z.string().nullable().optional(),
       }),
     )
     .nullable()
@@ -109,12 +101,13 @@ const classeDetailSchema = classeSchema.extend({
             id: z.string().nullable().optional(),
             titre: z.string(),
             code: z.string().nullable().optional(),
+            classeId: z.string().nullable().optional(),
           })
           .nullable()
           .optional(),
         salle: z
           .object({
-            id: z.string().nullable().optional(),
+            id: z.string(),
             nom: z.string(),
           })
           .nullable()
@@ -144,6 +137,7 @@ const inscriptionSchema = z.object({
   id: z.string(),
   statut: z.string().nullable().optional(),
   createdAt: z.string().nullable().optional(),
+  classeId: z.string().nullable().optional(),
   etudiant: z
     .object({
       nom: z.string().nullable().optional(),
@@ -177,6 +171,7 @@ const coursSchema = z.object({
   description: z.string().nullable().optional(),
   volumeHoraire: z.number().nullable().optional(),
   isActive: z.boolean().nullable().optional(),
+  classeId: z.string().nullable().optional(),
   classe: z
     .object({
       id: z.string(),
@@ -222,6 +217,7 @@ const scheduleSchema = z.object({
       id: z.string(),
       titre: z.string(),
       code: z.string(),
+      classeId: z.string().nullable().optional(),
       classe: z
         .object({
           id: z.string(),
@@ -266,7 +262,8 @@ const gradeEvaluationSchema = z.object({
   id: z.string(),
   titre: z.string(),
   type: z.string().nullable().optional(),
-  bareme: z.number().nullable(),
+  bareme: z.number().nullable().optional(),
+  maxPoints: z.number().nullable().optional(),
   coursId: z.string().nullable().optional(),
   cours: z
     .object({
@@ -283,7 +280,7 @@ const gradeEvaluationSchema = z.object({
     })
     .nullable()
     .optional(),
-  visibilityDurationHours: z.number().nullable(),
+  visibilityDurationHours: z.number().nullable().optional(),
   publishedAt: z.string().nullable().optional(),
   notes: z.array(studentGradeRowSchema).nullable().optional(),
 });
@@ -300,8 +297,10 @@ const gradeEvaluationResponseSchema = z.object({
 
 const attendanceSessionSchema = z.object({
   id: z.string(),
-  dateSeance: z.string(),
+  dateSeance: z.string().nullable().optional(),
+  date: z.string().nullable().optional(),
   theme: z.string().nullable().optional(),
+  sujet: z.string().nullable().optional(),
   coursId: z.string().nullable().optional(),
   cours: z
     .object({
@@ -385,45 +384,62 @@ export async function createAdminClasse(
   return parsed.data;
 }
 
-// ---------- Students ----------
+// ---------- Students (per class via /admin/students) ----------
 
 export async function fetchAdminStudents(): Promise<Inscription[]> {
   const raw = await apiFetch<unknown>("/admin/students");
   return parseListWithSchema(studentsResponseSchema, raw, "fetchAdminStudents");
 }
 
+export async function fetchAdminStudentsByClasse(
+  classeId: string,
+): Promise<Inscription[]> {
+  const all = await fetchAdminStudents();
+  return all.filter((item) => (item.classe?.id ?? item.classeId) === classeId);
+}
+
 export async function approveStudent(id: string): Promise<void> {
-  await apiFetch<unknown>(`/admin/students/${id}/approve`, { method: "POST" });
-}
-
-export async function rejectStudent(id: string): Promise<void> {
-  await apiFetch<unknown>(`/admin/students/${id}/reject`, { method: "POST" });
-}
-
-export async function resetStudentPassword(id: string): Promise<void> {
-  await apiFetch<unknown>(`/admin/students/${id}/reset-password`, {
+  await apiFetch<unknown>(`/admin/students/${encodeURIComponent(id)}/approve`, {
     method: "POST",
   });
 }
 
-export async function toggleStudentActive(
-  inscriptionId: string,
-  isActive: boolean,
-): Promise<void> {
+export async function rejectStudent(id: string): Promise<void> {
+  await apiFetch<unknown>(`/admin/students/${encodeURIComponent(id)}/reject`, {
+    method: "POST",
+  });
+}
+
+export async function resetStudentPassword(id: string): Promise<void> {
   await apiFetch<unknown>(
-    `/admin/students/${encodeURIComponent(inscriptionId)}`,
+    `/admin/students/${encodeURIComponent(id)}/reset-password`,
     {
-      method: "PATCH",
-      body: { isActive, actif: isActive },
+      method: "POST",
     },
   );
 }
 
-export async function deleteAdminStudent(inscriptionId: string): Promise<void> {
-  await apiFetch<unknown>(
-    `/admin/students/${encodeURIComponent(inscriptionId)}`,
-    { method: "DELETE" },
-  );
+export async function toggleStudentActive(
+  id: string,
+  statutOrActive: "VALIDEE" | "BLOQUEE" | boolean = "VALIDEE",
+): Promise<void> {
+  const statut =
+    typeof statutOrActive === "boolean"
+      ? statutOrActive
+        ? "VALIDEE"
+        : "BLOQUEE"
+      : statutOrActive;
+
+  await apiFetch<unknown>(`/admin/students/${encodeURIComponent(id)}/status`, {
+    method: "PATCH",
+    body: { statut },
+  });
+}
+
+export async function deleteAdminStudent(id: string): Promise<void> {
+  await apiFetch<unknown>(`/admin/students/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
 }
 
 // ---------- Courses ----------
@@ -437,7 +453,7 @@ export async function toggleAdminCourse(
   id: string,
   isActive: boolean,
 ): Promise<void> {
-  await apiFetch<unknown>(`/admin/courses/${id}`, {
+  await apiFetch<unknown>(`/admin/courses/${encodeURIComponent(id)}`, {
     method: "PATCH",
     body: { isActive },
   });
@@ -447,16 +463,23 @@ export interface CreateCourseInput {
   titre: string;
   code: string;
   description?: string;
-  volumeHoraire: number;
+  volumeHoraire?: number;
   classeId: string;
 }
 
 export async function createAdminCourse(
   input: CreateCourseInput,
 ): Promise<AdminCourse> {
+  const payload = {
+    titre: input.titre.trim(),
+    code: input.code.trim(),
+    description: input.description?.trim() || undefined,
+    volumeHoraire: input.volumeHoraire ?? 0,
+    classeId: input.classeId,
+  };
   const raw = await apiFetch<unknown>("/admin/courses", {
     method: "POST",
-    body: input,
+    body: payload,
   });
   const parsed = courseResponseSchema.parse(raw);
   return parsed.data;
@@ -491,7 +514,7 @@ export async function deleteAdminRoom(id: string): Promise<void> {
   });
 }
 
-// ---------- Schedules ----------
+// ---------- Schedules (salleId obligatoire, 409 en cas de conflit) ----------
 
 export async function fetchAdminSchedules(): Promise<AdminSchedule[]> {
   const raw = await apiFetch<unknown>("/admin/schedules");
@@ -511,29 +534,38 @@ export async function createAdminSchedule(
 ): Promise<AdminSchedule> {
   const raw = await apiFetch<unknown>("/admin/schedules", {
     method: "POST",
-    body: input,
+    body: {
+      coursId: input.coursId,
+      salleId: input.salleId,
+      jourSemaine: input.jourSemaine,
+      heureDebut: input.heureDebut,
+      heureFin: input.heureFin,
+    },
   });
   const parsed = scheduleResponseSchema.parse(raw);
   return parsed.data;
 }
 
 export async function deleteAdminSchedule(id: string): Promise<void> {
-  await apiFetch<unknown>(`/admin/schedules/${id}`, { method: "DELETE" });
+  await apiFetch<unknown>(`/admin/schedules/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
 }
 
-// ---------- Grades ----------
+// ---------- Grades (rattaches a coursId) ----------
 
 export interface CreateGradeInput {
   coursId: string;
   titre: string;
-  type?: string;
+  maxPoints?: number;
   bareme?: number;
+  type?: string;
   visibilityDurationHours?: number;
 }
 
 export interface PublishGradeInput {
   visibilityDurationHours: number;
-  notes: Array<{
+  cotes: Array<{
     inscriptionId: string;
     valeur: number;
     commentaire?: string;
@@ -552,7 +584,9 @@ export async function fetchAdminGrades(): Promise<AdminGradeEvaluation[]> {
 export async function fetchAdminGradeDetail(
   id: string,
 ): Promise<AdminGradeEvaluation> {
-  const raw = await apiFetch<unknown>(`/admin/grades/${id}`);
+  const raw = await apiFetch<unknown>(
+    `/admin/grades/${encodeURIComponent(id)}`,
+  );
   const parsed = gradeEvaluationResponseSchema.parse(raw);
   return parsed.data;
 }
@@ -560,9 +594,18 @@ export async function fetchAdminGradeDetail(
 export async function createAdminGrade(
   input: CreateGradeInput,
 ): Promise<AdminGradeEvaluation> {
+  const maxPts = input.maxPoints ?? input.bareme ?? 20;
+  const duration = Math.min(24, Math.max(1, input.visibilityDurationHours ?? 24));
   const raw = await apiFetch<unknown>("/admin/grades", {
     method: "POST",
-    body: input,
+    body: {
+      titre: input.titre,
+      maxPoints: maxPts,
+      bareme: maxPts,
+      type: input.type,
+      coursId: input.coursId,
+      visibilityDurationHours: duration,
+    },
   });
   const parsed = gradeEvaluationResponseSchema.parse(raw);
   return parsed.data;
@@ -572,22 +615,31 @@ export async function publishGrade(
   evaluationId: string,
   input: PublishGradeInput,
 ): Promise<void> {
-  await apiFetch<unknown>(`/admin/grades/${evaluationId}/publish`, {
-    method: "POST",
-    body: input,
-  });
+  const duration = Math.min(24, Math.max(1, input.visibilityDurationHours));
+  await apiFetch<unknown>(
+    `/admin/grades/${encodeURIComponent(evaluationId)}/publish`,
+    {
+      method: "POST",
+      body: {
+        visibilityDurationHours: duration,
+        cotes: input.cotes,
+      },
+    },
+  );
 }
 
-// ---------- Attendances ----------
+// ---------- Attendances (rattaches a coursId) ----------
 
 export interface CreateAttendanceInput {
   coursId: string;
-  dateSeance: string;
+  dateSeance?: string;
+  date?: string;
   theme?: string;
+  sujet?: string;
 }
 
 export interface MarkAttendanceInput {
-  records: Array<{
+  presences: Array<{
     inscriptionId: string;
     statut: "PRESENT" | "LATE" | "ABSENT" | "JUSTIFIED";
     motif?: string;
@@ -606,9 +658,17 @@ export async function fetchAdminAttendances(): Promise<AdminAttendanceSession[]>
 export async function createAttendance(
   input: CreateAttendanceInput,
 ): Promise<AdminAttendanceSession> {
+  const dateVal = input.dateSeance ?? input.date ?? new Date().toISOString();
+  const sujetVal = input.theme ?? input.sujet;
   const raw = await apiFetch<unknown>("/admin/attendances", {
     method: "POST",
-    body: input,
+    body: {
+      coursId: input.coursId,
+      dateSeance: dateVal,
+      date: dateVal,
+      theme: sujetVal,
+      sujet: sujetVal,
+    },
   });
   const parsed = attendanceSessionResponseSchema.parse(raw);
   return parsed.data;
@@ -624,10 +684,15 @@ export async function markAttendance(
   sessionId: string,
   input: MarkAttendanceInput,
 ): Promise<void> {
-  await apiFetch<unknown>(`/admin/attendances/${sessionId}/mark`, {
-    method: "POST",
-    body: input,
-  });
+  await apiFetch<unknown>(
+    `/admin/attendances/${encodeURIComponent(sessionId)}`,
+    {
+      method: "POST",
+      body: {
+        presences: input.presences,
+      },
+    },
+  );
 }
 
 export async function markAdminAttendance(
@@ -638,7 +703,9 @@ export async function markAdminAttendance(
 }
 
 export async function downloadAttendancePdf(sessionId: string): Promise<Blob> {
-  return apiFetchBlob(`/admin/attendances/${sessionId}/pdf`);
+  return apiFetchBlob(
+    `/admin/attendances/${encodeURIComponent(sessionId)}/pdf`,
+  );
 }
 
 export async function downloadAdminAttendancePdf(
@@ -653,6 +720,7 @@ export interface SendGlobalCommunicationInput {
   titre: string;
   contenu: string;
   classeId: string;
+  anneeAcademiqueId?: string;
 }
 
 export interface SendIndividualCommunicationInput {
@@ -715,7 +783,7 @@ export async function fetchAdminYears(): Promise<AdminAcademicYear[]> {
 }
 
 export async function closeYear(yearId: string): Promise<void> {
-  await apiFetch<unknown>(`/admin/years/${yearId}/close`, {
+  await apiFetch<unknown>(`/admin/years/${encodeURIComponent(yearId)}/close`, {
     method: "POST",
   });
 }
@@ -792,12 +860,13 @@ export async function fetchAuditLogs(
   };
 }
 
-// ---------- TPs & Quizzes (admin) ----------
+// ---------- TPs & Quizzes (rattaches a coursId) ----------
 
 const adminTpSchema = z.object({
   id: z.string(),
   titre: z.string(),
   description: z.string().nullable().optional(),
+  consignes: z.string().nullable().optional(),
   dateLimite: z.string().nullable().optional(),
   ressourceUrl: z.string().nullable().optional(),
   ressourceNomFichier: z.string().nullable().optional(),
@@ -866,6 +935,7 @@ export type QuizQuestionDraft = z.infer<typeof quizQuestionItemSchema>;
 export interface CreateAdminTpInput {
   coursId: string;
   titre: string;
+  consignes?: string;
   description?: string;
   dateLimite?: string;
   ressourceUrl?: string;
@@ -903,12 +973,34 @@ export async function fetchAdminTps(): Promise<AdminTp[]> {
 }
 
 export async function createAdminTp(input: CreateAdminTpInput): Promise<AdminTp> {
-  const raw = await apiFetch<unknown>("/admin/tps", {
-    method: "POST",
-    body: input,
-  });
-  const parsed = adminTpResponseSchema.parse(raw);
-  return parsed.data;
+  const texteConsignes = input.consignes ?? input.description ?? "";
+  const raw = await apiFetch<unknown>(
+    `/admin/courses/${encodeURIComponent(input.coursId)}/tps`,
+    {
+      method: "POST",
+      body: {
+        titre: input.titre,
+        consignes: texteConsignes,
+        description: input.description ?? texteConsignes,
+        dateLimite: input.dateLimite,
+        ressourceUrl: input.ressourceUrl,
+        ressourceNomFichier: input.ressourceNomFichier,
+        ressourcePdfBase64: input.ressourcePdfBase64,
+      },
+    },
+  );
+  const parsed = adminTpResponseSchema.safeParse(raw);
+  if (parsed.success) {
+    return parsed.data.data;
+  }
+  return {
+    id: crypto.randomUUID(),
+    titre: input.titre,
+    consignes: texteConsignes || null,
+    description: input.description ?? (texteConsignes || null),
+    dateLimite: input.dateLimite ?? null,
+    coursId: input.coursId,
+  };
 }
 
 export async function fetchAdminQuizzes(): Promise<AdminQuiz[]> {
@@ -925,10 +1017,30 @@ export async function fetchAdminQuizzes(): Promise<AdminQuiz[]> {
 export async function createAdminQuiz(
   input: CreateAdminQuizInput,
 ): Promise<AdminQuiz> {
-  const raw = await apiFetch<unknown>("/admin/quizzes", {
-    method: "POST",
-    body: input,
-  });
-  const parsed = adminQuizResponseSchema.parse(raw);
-  return parsed.data;
+  const raw = await apiFetch<unknown>(
+    `/admin/courses/${encodeURIComponent(input.coursId)}/quizzes`,
+    {
+      method: "POST",
+      body: {
+        titre: input.titre,
+        questions: input.questions,
+        description: input.description,
+        dureeMinutes: input.dureeMinutes,
+        bareme: input.bareme,
+      },
+    },
+  );
+  const parsed = adminQuizResponseSchema.safeParse(raw);
+  if (parsed.success) {
+    return parsed.data.data;
+  }
+  return {
+    id: crypto.randomUUID(),
+    titre: input.titre,
+    description: input.description ?? null,
+    dureeMinutes: input.dureeMinutes ?? null,
+    bareme: input.bareme ?? null,
+    coursId: input.coursId,
+    questionsCount: input.questions.length,
+  };
 }

@@ -31,13 +31,13 @@ import {
 } from "@/lib/api/admin";
 import { ROUTES } from "@/lib/constants";
 
-type StudentStatut = "PENDING" | "APPROVED" | "REJECTED" | "DISABLED";
+type StudentStatut = "EN_ATTENTE" | "VALIDEE" | "REJETEE" | "BLOQUEE";
 
 const STATUT_ORDER: StudentStatut[] = [
-  "PENDING",
-  "APPROVED",
-  "REJECTED",
-  "DISABLED",
+  "EN_ATTENTE",
+  "VALIDEE",
+  "REJETEE",
+  "BLOQUEE",
 ];
 
 const STATUT_META: Record<
@@ -49,39 +49,38 @@ const STATUT_META: Record<
     Icon: typeof Clock;
   }
 > = {
-  PENDING: {
+  EN_ATTENTE: {
     label: "En attente",
     emptyText: "Aucun etudiant en attente dans cette classe.",
-    badgeClass: "border-amber-500/30 bg-amber-500/10 text-amber-300",
+    badgeClass: "border-warning/30 bg-warning/10 text-warning",
     Icon: Clock,
   },
-  APPROVED: {
-    label: "Approuves",
-    emptyText: "Aucun etudiant approuve dans cette classe.",
-    badgeClass:
-      "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
+  VALIDEE: {
+    label: "Valides",
+    emptyText: "Aucun etudiant valide dans cette classe.",
+    badgeClass: "border-success/30 bg-success/10 text-success",
     Icon: CheckCircle2,
   },
-  REJECTED: {
+  REJETEE: {
     label: "Rejetes",
     emptyText: "Aucun etudiant rejete dans cette classe.",
-    badgeClass: "border-rose-500/30 bg-rose-500/10 text-rose-300",
+    badgeClass: "border-danger/30 bg-danger/10 text-danger",
     Icon: XCircle,
   },
-  DISABLED: {
-    label: "Desactives",
-    emptyText: "Aucun etudiant desactive dans cette classe.",
-    badgeClass: "border-zinc-500/30 bg-zinc-500/10 text-zinc-300",
+  BLOQUEE: {
+    label: "Bloques",
+    emptyText: "Aucun etudiant bloque dans cette classe.",
+    badgeClass: "border-border bg-surface-hover text-muted",
     Icon: Ban,
   },
 };
 
 function normalizeStatut(statut?: string | null): StudentStatut {
-  const upper = (statut ?? "PENDING").toUpperCase();
-  if (upper === "APPROVED") return "APPROVED";
-  if (upper === "REJECTED") return "REJECTED";
-  if (upper === "DISABLED") return "DISABLED";
-  return "PENDING";
+  const upper = (statut ?? "EN_ATTENTE").trim().toUpperCase();
+  if (upper === "VALIDEE" || upper === "APPROVED") return "VALIDEE";
+  if (upper === "REJETEE" || upper === "REJECTED") return "REJETEE";
+  if (upper === "BLOQUEE" || upper === "DISABLED") return "BLOQUEE";
+  return "EN_ATTENTE";
 }
 
 interface ClassGroup {
@@ -169,10 +168,10 @@ export function StudentsTable({ students }: StudentsTableProps) {
           label: s.classe ? s.classe.nom : "Sans classe",
           code: s.classe?.code ?? null,
           byStatut: {
-            PENDING: [],
-            APPROVED: [],
-            REJECTED: [],
-            DISABLED: [],
+            EN_ATTENTE: [],
+            VALIDEE: [],
+            REJETEE: [],
+            BLOQUEE: [],
           },
           totalCount: 0,
         });
@@ -225,18 +224,17 @@ export function StudentsTable({ students }: StudentsTableProps) {
   }
 
   async function runToggleActive(s: Inscription, fullName: string) {
-    const currentlyDisabled = normalizeStatut(s.statut) === "DISABLED";
-    const nextDisabled = !currentlyDisabled;
-    const nextStatut: StudentStatut = nextDisabled ? "DISABLED" : "APPROVED";
-    const msg = nextDisabled
-      ? `Etudiant ${fullName} desactive.`
-      : `Etudiant ${fullName} reactive.`;
+    const currentlyBlocked = normalizeStatut(s.statut) === "BLOQUEE";
+    const nextStatut: StudentStatut = currentlyBlocked ? "VALIDEE" : "BLOQUEE";
+    const msg = currentlyBlocked
+      ? `Etudiant ${fullName} debloque et valide.`
+      : `Etudiant ${fullName} bloque.`;
 
     setFeedback(null);
     setErrorMsg(null);
     setBusyId(s.id);
     try {
-      await toggleStudentActive(s.id, !nextDisabled);
+      await toggleStudentActive(s.id, nextStatut);
       updateLocalStatut(s.id, nextStatut);
       setFeedback(msg);
       toast.success(msg);
@@ -355,22 +353,22 @@ export function StudentsTable({ students }: StudentsTableProps) {
             aria-label="Filtrer par statut"
           >
             <option value="ALL">Tous les statuts</option>
-            <option value="PENDING">En attente</option>
-            <option value="APPROVED">Approuves</option>
-            <option value="REJECTED">Rejetes</option>
-            <option value="DISABLED">Desactives</option>
+            <option value="EN_ATTENTE">En attente</option>
+            <option value="VALIDEE">Valides</option>
+            <option value="REJETEE">Rejetes</option>
+            <option value="BLOQUEE">Bloques</option>
           </select>
         </div>
       </div>
 
       {feedback && (
-        <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-300">
+        <div className="rounded-md border border-success/30 bg-success/10 px-4 py-2.5 text-sm text-success">
           {feedback}
         </div>
       )}
 
       {errorMsg && (
-        <div className="rounded-md border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-300">
+        <div className="rounded-md border border-danger/30 bg-danger/10 px-4 py-2.5 text-sm text-danger">
           {errorMsg}
         </div>
       )}
@@ -407,17 +405,17 @@ export function StudentsTable({ students }: StudentsTableProps) {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-amber-300">
-                    En attente : {group.byStatut.PENDING.length}
+                  <span className="rounded-full border border-warning/30 bg-warning/10 px-2.5 py-0.5 text-warning">
+                    En attente : {group.byStatut.EN_ATTENTE.length}
                   </span>
-                  <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-emerald-300">
-                    Approuves : {group.byStatut.APPROVED.length}
+                  <span className="rounded-full border border-success/30 bg-success/10 px-2.5 py-0.5 text-success">
+                    Valides : {group.byStatut.VALIDEE.length}
                   </span>
-                  <span className="rounded-full border border-rose-500/30 bg-rose-500/10 px-2.5 py-0.5 text-rose-300">
-                    Rejetes : {group.byStatut.REJECTED.length}
+                  <span className="rounded-full border border-danger/30 bg-danger/10 px-2.5 py-0.5 text-danger">
+                    Rejetes : {group.byStatut.REJETEE.length}
                   </span>
-                  <span className="rounded-full border border-zinc-500/30 bg-zinc-500/10 px-2.5 py-0.5 text-zinc-300">
-                    Desactives : {group.byStatut.DISABLED.length}
+                  <span className="rounded-full border border-border bg-surface-hover px-2.5 py-0.5 text-muted">
+                    Bloques : {group.byStatut.BLOQUEE.length}
                   </span>
                 </div>
               </div>
@@ -476,8 +474,7 @@ export function StudentsTable({ students }: StudentsTableProps) {
                                     .join(" ") || "Sans nom";
                                 const isRowBusy = busyId === s.id || isPending;
                                 const currentStatut = normalizeStatut(s.statut);
-                                const isDisabled =
-                                  currentStatut === "DISABLED";
+                                const isBlocked = currentStatut === "BLOQUEE";
 
                                 return (
                                   <tr
@@ -507,39 +504,39 @@ export function StudentsTable({ students }: StudentsTableProps) {
                                     </td>
                                     <td className="px-4 py-2.5">
                                       <div className="flex items-center justify-end gap-1.5">
-                                        {currentStatut !== "APPROVED" && (
+                                        {currentStatut !== "VALIDEE" && (
                                           <button
                                             type="button"
                                             disabled={isRowBusy}
                                             onClick={() =>
                                               runStatutChange(
                                                 s.id,
-                                                "APPROVED",
+                                                "VALIDEE",
                                                 () => approveStudent(s.id),
-                                                `Inscription de ${fullName} approuvee.`,
+                                                `Inscription de ${fullName} validee.`,
                                               )
                                             }
-                                            title="Approuver"
-                                            className="btn btn-ghost p-1.5 text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-50"
+                                            title="Valider"
+                                            className="btn btn-ghost p-1.5 text-success hover:bg-success/10 disabled:opacity-50"
                                           >
                                             <Check className="h-4 w-4" />
                                           </button>
                                         )}
 
-                                        {currentStatut !== "REJECTED" && (
+                                        {currentStatut !== "REJETEE" && (
                                           <button
                                             type="button"
                                             disabled={isRowBusy}
                                             onClick={() =>
                                               runStatutChange(
                                                 s.id,
-                                                "REJECTED",
+                                                "REJETEE",
                                                 () => rejectStudent(s.id),
                                                 `Inscription de ${fullName} rejetee.`,
                                               )
                                             }
                                             title="Rejeter"
-                                            className="btn btn-ghost p-1.5 text-rose-400 hover:bg-rose-500/10 disabled:opacity-50"
+                                            className="btn btn-ghost p-1.5 text-danger hover:bg-danger/10 disabled:opacity-50"
                                           >
                                             <X className="h-4 w-4" />
                                           </button>
@@ -552,13 +549,11 @@ export function StudentsTable({ students }: StudentsTableProps) {
                                             runToggleActive(s, fullName)
                                           }
                                           title={
-                                            isDisabled
-                                              ? "Reactiver"
-                                              : "Desactiver"
+                                            isBlocked ? "Debloquer" : "Bloquer"
                                           }
-                                          className="btn btn-ghost p-1.5 text-amber-400 hover:bg-amber-500/10 disabled:opacity-50"
+                                          className="btn btn-ghost p-1.5 text-warning hover:bg-warning/10 disabled:opacity-50"
                                         >
-                                          {isDisabled ? (
+                                          {isBlocked ? (
                                             <CheckCircle2 className="h-4 w-4" />
                                           ) : (
                                             <Ban className="h-4 w-4" />
@@ -590,7 +585,7 @@ export function StudentsTable({ students }: StudentsTableProps) {
                                             })
                                           }
                                           title="Supprimer"
-                                          className="btn btn-ghost p-1.5 text-rose-400 hover:bg-rose-500/10 disabled:opacity-50"
+                                          className="btn btn-ghost p-1.5 text-danger hover:bg-danger/10 disabled:opacity-50"
                                         >
                                           <Trash2 className="h-4 w-4" />
                                         </button>

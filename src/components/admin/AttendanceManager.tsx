@@ -63,6 +63,15 @@ function formatStudentLabel(s: Inscription): string {
   );
 }
 
+function getSessionDateLabel(s: AdminAttendanceSession): string {
+  const rawDate = s.dateSeance ?? s.date ?? "";
+  return rawDate ? rawDate.slice(0, 10) : "Date non definie";
+}
+
+function getSessionThemeLabel(s: AdminAttendanceSession): string {
+  return s.theme || s.sujet || "Seance de cours";
+}
+
 export function AttendanceManager({
   sessions,
   courses,
@@ -115,7 +124,9 @@ export function AttendanceManager({
       const created = await createAdminAttendance({
         coursId: data.coursId,
         dateSeance: data.dateSeance,
+        date: data.dateSeance,
         theme: data.theme?.trim() || undefined,
+        sujet: data.theme?.trim() || undefined,
       });
       toast.success("Seance creee avec succes.");
       reset({
@@ -142,22 +153,22 @@ export function AttendanceManager({
       return;
     }
 
-    const records = presenceRows
+    const presences = presenceRows
       .filter((r) => r.inscriptionId.trim() !== "")
       .map((r) => ({
         inscriptionId: r.inscriptionId.trim(),
         statut: r.statut,
       }));
 
-    if (records.length === 0) {
+    if (presences.length === 0) {
       toast.error("Aucun etudiant a enregistrer.");
       return;
     }
 
     setSaving(true);
     try {
-      await markAdminAttendance(selectedSessionId, { records });
-      toast.success(`Appel enregistre (${records.length} etudiant(s)).`);
+      await markAdminAttendance(selectedSessionId, { presences });
+      toast.success(`Appel enregistre (${presences.length} etudiant(s)).`);
       router.refresh();
     } catch (err) {
       toast.error(
@@ -239,7 +250,7 @@ export function AttendanceManager({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="theme">Theme (optionnel)</Label>
+            <Label htmlFor="theme">Theme / Sujet (optionnel)</Label>
             <Input
               id="theme"
               placeholder="Ex: Chapitre 2 - Bases de donnees"
@@ -292,8 +303,8 @@ export function AttendanceManager({
                 >
                   <div className="min-w-0">
                     <p className="font-medium text-foreground">
-                      {s.theme || "Seance de cours"} &mdash;{" "}
-                      {s.dateSeance.slice(0, 10)}
+                      {getSessionThemeLabel(s)} &mdash;{" "}
+                      {getSessionDateLabel(s)}
                     </p>
                     <p className="text-xs text-muted">
                       Cours : {s.cours?.titre ?? s.coursId}
@@ -330,8 +341,8 @@ export function AttendanceManager({
                     Feuille d&apos;appel
                   </h2>
                   <p className="text-xs text-muted">
-                    {selectedSession.theme || "Seance"} &mdash;{" "}
-                    {selectedSession.dateSeance.slice(0, 10)}
+                    {getSessionThemeLabel(selectedSession)} &mdash;{" "}
+                    {getSessionDateLabel(selectedSession)}
                   </p>
                 </div>
                 <Badge variant="primary">

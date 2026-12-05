@@ -20,13 +20,12 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { StatusBadge } from "@/components/shared/StatusBadge";
-import { ConflictError } from "@/lib/api/client";
+import { ApiError, ConflictError } from "@/lib/api/client";
 import {
   approveStudent,
   createAdminCourse,
   createAdminSchedule,
   deleteAdminSchedule,
-  deleteAdminStudent,
   rejectStudent,
   resetStudentPassword,
   toggleAdminCourse,
@@ -64,12 +63,14 @@ export function ClassHubManager({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
+  // --- Cours (titre min 3, code min 2, volumeHoraire defaut 0) ---
   const [titre, setTitre] = useState("");
   const [code, setCode] = useState("");
-  const [volumeHoraire, setVolumeHoraire] = useState("30");
+  const [volumeHoraire, setVolumeHoraire] = useState("0");
   const [description, setDescription] = useState("");
   const [creatingCourse, setCreatingCourse] = useState(false);
 
+  // --- Horaires (salleId obligatoire, conflit 409) ---
   const [coursId, setCoursId] = useState(initialCourses[0]?.id ?? "");
   const [salleId, setSalleId] = useState(rooms[0]?.id ?? "");
   const [jourSemaine, setJourSemaine] = useState("1");
@@ -81,51 +82,56 @@ export function ClassHubManager({
   );
   const [loadingDeleteSchedule, setLoadingDeleteSchedule] = useState(false);
 
-  const [deletingStudent, setDeletingStudent] = useState<{
-    id: string;
-    name: string;
-  } | null>(null);
-  const [loadingDeleteStudent, setLoadingDeleteStudent] = useState(false);
-
   function refreshView() {
     startTransition(() => {
       router.refresh();
     });
   }
 
+  // ==================== COURS ====================
   async function handleCreateCourse(e: React.FormEvent) {
     e.preventDefault();
-    if (!titre.trim() || !code.trim()) {
-      toast.error("Le titre et le code du cours sont obligatoires.");
+    const cleanTitre = titre.trim();
+    const cleanCode = code.trim().toUpperCase();
+
+    if (cleanTitre.length < 3) {
+      toast.error("Le titre du cours doit contenir au moins 3 caracteres.");
+      return;
+    }
+    if (cleanCode.length < 2) {
+      toast.error("Le code du cours doit contenir au moins 2 caracteres.");
       return;
     }
     const vol = Number(volumeHoraire);
-    if (!Number.isFinite(vol) || vol <= 0) {
-      toast.error("Le volume horaire doit etre superieur a 0.");
+    if (!Number.isFinite(vol) || vol < 0) {
+      toast.error("Le volume horaire doit etre superieur ou egal a 0.");
       return;
     }
 
     setCreatingCourse(true);
     try {
       const created = await createAdminCourse({
-        titre: titre.trim(),
-        code: code.trim().toUpperCase(),
+        titre: cleanTitre,
+        code: cleanCode,
         description: description.trim() || undefined,
         volumeHoraire: vol,
         classeId,
       });
       const enriched: AdminCourse = {
         ...created,
+        classeId: created.classeId ?? classeId,
         classe: created.classe ?? { id: classeId, nom: "" },
-        isActive: created.isActive ?? true,
+        isActive: created.isActive ?? false,
       };
       setCourses((prev) => [enriched, ...prev]);
       if (!coursId) setCoursId(enriched.id);
       setTitre("");
       setCode("");
       setDescription("");
-      setVolumeHoraire("30");
-      toast.success("Cours ajoute a la classe.");
+      setVolumeHoraire("0");
+      toast.success(
+        "Cours ajoute a la classe (inactif par defaut jusqu'a activation).",
+      );
       refreshView();
     } catch (err) {
       toast.error(
@@ -139,7 +145,7 @@ export function ClassHubManager({
   }
 
   async function handleToggleCourse(course: AdminCourse) {
-    const nextActive = course.isActive === false ? true : false;
+    const nextActive = course.isActive === true ? false : true;
     setBusyId(course.id);
     try {
       await toggleAdminCourse(course.id, nextActive);
@@ -161,6 +167,7 @@ export function ClassHubManager({
     }
   }
 
+  // ==================== HORAIRES ====================
   async function handleCreateSchedule(e: React.FormEvent) {
     e.preventDefault();
     if (!coursId) {
@@ -168,7 +175,7 @@ export function ClassHubManager({
       return;
     }
     if (!salleId) {
-      toast.error("Selectionnez une salle pour ce cours.");
+      toast.error("La salle est obligatoire pour planifier un horaire.");
       return;
     }
     if (!heureDebut || !heureFin || heureDebut >= heureFin) {
@@ -177,17 +184,6 @@ export function ClassHubManager({
     }
 
     const dayNum = Number(jourSemaine);
-    const hasConflict = schedules.some(
-      (h) =>
-        h.jourSemaine === dayNum &&
-        heureDebut < h.heureFin &&
-        heureFin > h.heureDebut,
-    );
-    if (hasConflict) {
-      toast.error("Conflit d'horaire : une seance existe deja sur ce creneau.");
-      return;
-    }
-
     setCreatingSchedule(true);
     try {
       const targetCourse = courses.find((c) => c.id === coursId);
@@ -205,6 +201,7 @@ export function ClassHubManager({
           id: coursId,
           titre: targetCourse?.titre ?? "Cours",
           code: targetCourse?.code ?? "",
+          classeId,
           classe: { id: classeId, nom: "" },
         },
         salle: created.salle ?? {
@@ -221,7 +218,12 @@ export function ClassHubManager({
         toast.error(
           payload?.error ??
             payload?.message ??
-            "Conflit d'horaire detecte par le serveur.",
+            "Conflit d'horaire detecte. La salle ou le cours est deja occupe sur ce creneau.",
+          { duration: 6000 },
+        );
+      } else if (err instanceof ApiError && err.status === 409) {
+        toast.error(
+          "Conflit d'horaire detecte. La salle ou le cours est deja occupe sur ce creneau.",
           { duration: 6000 },
         );
       } else {
@@ -256,53 +258,66 @@ export function ClassHubManager({
     }
   }
 
-  async function handleStudentStatus(
-    id: string,
-    nextStatut: "APPROVED" | "REJECTED",
-    action: () => Promise<void>,
-    label: string,
-  ) {
+  // ==================== ETUDIANTS (EN_ATTENTE, VALIDEE, REJETEE, BLOQUEE) ====================
+  async function handleValidateStudent(id: string, fullName: string) {
     setBusyId(id);
     try {
-      await action();
+      await approveStudent(id);
       setStudents((prev) =>
-        prev.map((s) => (s.id === id ? { ...s, statut: nextStatut } : s)),
+        prev.map((s) => (s.id === id ? { ...s, statut: "VALIDEE" } : s)),
       );
-      toast.success(label);
+      toast.success(`Inscription de ${fullName} validee.`);
       refreshView();
     } catch (err) {
       toast.error(
-        err instanceof Error ? err.message : "Erreur lors de la mise a jour.",
+        err instanceof Error ? err.message : "Erreur lors de la validation.",
       );
     } finally {
       setBusyId(null);
     }
   }
 
-  async function handleToggleStudent(s: Inscription, fullName: string) {
-    const isDisabled = (s.statut ?? "").toUpperCase() === "DISABLED";
-    const nextDisabled = !isDisabled;
+  async function handleRejectStudent(id: string, fullName: string) {
+    setBusyId(id);
+    try {
+      await rejectStudent(id);
+      setStudents((prev) =>
+        prev.map((s) => (s.id === id ? { ...s, statut: "REJETEE" } : s)),
+      );
+      toast.success(`Inscription de ${fullName} rejetee.`);
+      refreshView();
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Erreur lors du rejet.",
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleToggleBlockedStudent(s: Inscription, fullName: string) {
+    const upper = (s.statut ?? "").trim().toUpperCase();
+    const isBlocked = upper === "BLOQUEE" || upper === "DISABLED";
+    const nextStatut = isBlocked ? "VALIDEE" : "BLOQUEE";
     setBusyId(s.id);
     try {
-      await toggleStudentActive(s.id, !nextDisabled);
+      await toggleStudentActive(s.id, nextStatut);
       setStudents((prev) =>
         prev.map((item) =>
-          item.id === s.id
-            ? { ...item, statut: nextDisabled ? "DISABLED" : "APPROVED" }
-            : item,
+          item.id === s.id ? { ...item, statut: nextStatut } : item,
         ),
       );
       toast.success(
-        nextDisabled
-          ? `Etudiant ${fullName} desactive.`
-          : `Etudiant ${fullName} reactive.`,
+        isBlocked
+          ? `Etudiant ${fullName} debloque et valide.`
+          : `Etudiant ${fullName} bloque.`,
       );
       refreshView();
     } catch (err) {
       toast.error(
         err instanceof Error
           ? err.message
-          : "Erreur lors du changement d'etat.",
+          : "Erreur lors du changement de statut.",
       );
     } finally {
       setBusyId(null);
@@ -320,24 +335,6 @@ export function ClassHubManager({
       );
     } finally {
       setBusyId(null);
-    }
-  }
-
-  async function confirmDeleteStudent() {
-    if (!deletingStudent || loadingDeleteStudent) return;
-    setLoadingDeleteStudent(true);
-    try {
-      await deleteAdminStudent(deletingStudent.id);
-      setStudents((prev) => prev.filter((s) => s.id !== deletingStudent.id));
-      toast.success(`Etudiant ${deletingStudent.name} supprime.`);
-      setDeletingStudent(null);
-      refreshView();
-    } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Erreur lors de la suppression.",
-      );
-    } finally {
-      setLoadingDeleteStudent(false);
     }
   }
 
@@ -384,6 +381,7 @@ export function ClassHubManager({
         </button>
       </div>
 
+      {/* ==================== COURS ==================== */}
       {activeTab === "COURS" && (
         <div className="space-y-5">
           <form
@@ -392,28 +390,29 @@ export function ClassHubManager({
           >
             <input
               type="text"
+              minLength={2}
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              placeholder="Code (ex: INF301)"
+              placeholder="Code (min 2 car.)"
               className="input"
               required
             />
             <input
               type="text"
+              minLength={3}
               value={titre}
               onChange={(e) => setTitre(e.target.value)}
-              placeholder="Titre du cours"
+              placeholder="Titre du cours (min 3 car.)"
               className="input lg:col-span-2"
               required
             />
             <input
               type="number"
-              min={1}
+              min={0}
               value={volumeHoraire}
               onChange={(e) => setVolumeHoraire(e.target.value)}
-              placeholder="Volume horaire (h)"
+              placeholder="Volume horaire (0 par defaut)"
               className="input"
-              required
             />
             <button
               type="submit"
@@ -441,7 +440,7 @@ export function ClassHubManager({
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {courses.map((c) => {
-                const isActive = c.isActive !== false;
+                const isActive = c.isActive === true;
                 const rowBusy = busyId === c.id || isPending;
 
                 return (
@@ -457,8 +456,8 @@ export function ClassHubManager({
                         <span
                           className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                             isActive
-                              ? "bg-emerald-500/15 text-emerald-400"
-                              : "bg-zinc-500/15 text-zinc-400"
+                              ? "bg-success/15 text-success"
+                              : "bg-surface-hover text-muted"
                           }`}
                         >
                           {isActive ? "Actif" : "Inactif"}
@@ -476,7 +475,9 @@ export function ClassHubManager({
 
                     <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-xs text-muted">
                       <span>
-                        {c.volumeHoraire ? `${c.volumeHoraire}h` : "Volume n/a"}
+                        {typeof c.volumeHoraire === "number"
+                          ? `${c.volumeHoraire}h`
+                          : "0h"}
                       </span>
                       <button
                         type="button"
@@ -495,6 +496,7 @@ export function ClassHubManager({
         </div>
       )}
 
+      {/* ==================== HORAIRES ==================== */}
       {activeTab === "HORAIRES" && (
         <div className="space-y-5">
           <form
@@ -523,7 +525,7 @@ export function ClassHubManager({
               aria-label="Salle"
               required
             >
-              <option value="">Selectionner une salle</option>
+              <option value="">Salle (obligatoire)</option>
               {rooms.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.nom}
@@ -612,7 +614,7 @@ export function ClassHubManager({
                           disabled={busyId === h.id || isPending}
                           onClick={() => setDeletingScheduleId(h.id)}
                           title="Supprimer l'horaire"
-                          className="btn btn-ghost p-1.5 text-rose-400 hover:bg-rose-500/10 disabled:opacity-50"
+                          className="btn btn-ghost p-1.5 text-danger hover:bg-danger/10 disabled:opacity-50"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -639,6 +641,7 @@ export function ClassHubManager({
         </div>
       )}
 
+      {/* ==================== ETUDIANTS ==================== */}
       {activeTab === "ETUDIANTS" && (
         <div className="space-y-4">
           {students.length === 0 ? (
@@ -665,8 +668,12 @@ export function ClassHubManager({
                         .filter(Boolean)
                         .join(" ") || "Sans nom";
                     const rowBusy = busyId === s.id || isPending;
-                    const isDisabled =
-                      (s.statut ?? "").toUpperCase() === "DISABLED";
+                    const normalizedStatut = (s.statut ?? "")
+                      .trim()
+                      .toUpperCase();
+                    const isBlocked =
+                      normalizedStatut === "BLOQUEE" ||
+                      normalizedStatut === "DISABLED";
 
                     return (
                       <tr key={s.id} className="hover:bg-surface-hover/50">
@@ -695,15 +702,10 @@ export function ClassHubManager({
                               type="button"
                               disabled={rowBusy}
                               onClick={() =>
-                                handleStudentStatus(
-                                  s.id,
-                                  "APPROVED",
-                                  () => approveStudent(s.id),
-                                  `${fullName} approuve.`,
-                                )
+                                handleValidateStudent(s.id, fullName)
                               }
-                              title="Approuver"
-                              className="btn btn-ghost p-1.5 text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-50"
+                              title="Valider (VALIDEE)"
+                              className="btn btn-ghost p-1.5 text-success hover:bg-success/10 disabled:opacity-50"
                             >
                               <Check className="h-4 w-4" />
                             </button>
@@ -711,16 +713,9 @@ export function ClassHubManager({
                             <button
                               type="button"
                               disabled={rowBusy}
-                              onClick={() =>
-                                handleStudentStatus(
-                                  s.id,
-                                  "REJECTED",
-                                  () => rejectStudent(s.id),
-                                  `${fullName} rejete.`,
-                                )
-                              }
-                              title="Rejeter"
-                              className="btn btn-ghost p-1.5 text-rose-400 hover:bg-rose-500/10 disabled:opacity-50"
+                              onClick={() => handleRejectStudent(s.id, fullName)}
+                              title="Rejeter (REJETEE)"
+                              className="btn btn-ghost p-1.5 text-danger hover:bg-danger/10 disabled:opacity-50"
                             >
                               <X className="h-4 w-4" />
                             </button>
@@ -728,11 +723,13 @@ export function ClassHubManager({
                             <button
                               type="button"
                               disabled={rowBusy}
-                              onClick={() => handleToggleStudent(s, fullName)}
-                              title={isDisabled ? "Reactiver" : "Desactiver"}
-                              className="btn btn-ghost p-1.5 text-amber-400 hover:bg-amber-500/10 disabled:opacity-50"
+                              onClick={() =>
+                                handleToggleBlockedStudent(s, fullName)
+                              }
+                              title={isBlocked ? "Debloquer" : "Bloquer"}
+                              className="btn btn-ghost p-1.5 text-warning hover:bg-warning/10 disabled:opacity-50"
                             >
-                              {isDisabled ? (
+                              {isBlocked ? (
                                 <CheckCircle2 className="h-4 w-4" />
                               ) : (
                                 <Ban className="h-4 w-4" />
@@ -750,18 +747,6 @@ export function ClassHubManager({
                             >
                               <KeyRound className="h-4 w-4" />
                             </button>
-
-                            <button
-                              type="button"
-                              disabled={rowBusy}
-                              onClick={() =>
-                                setDeletingStudent({ id: s.id, name: fullName })
-                              }
-                              title="Supprimer"
-                              className="btn btn-ghost p-1.5 text-rose-400 hover:bg-rose-500/10 disabled:opacity-50"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
                           </div>
                         </td>
                       </tr>
@@ -771,19 +756,6 @@ export function ClassHubManager({
               </table>
             </div>
           )}
-
-          <ConfirmDialog
-            open={!!deletingStudent}
-            onClose={() => {
-              if (!loadingDeleteStudent) setDeletingStudent(null);
-            }}
-            onConfirm={confirmDeleteStudent}
-            loading={loadingDeleteStudent}
-            title="Supprimer cet etudiant ?"
-            description={`L'etudiant "${deletingStudent?.name}" sera retire de cette classe.`}
-            confirmLabel="Supprimer"
-            variant="danger"
-          />
         </div>
       )}
     </div>

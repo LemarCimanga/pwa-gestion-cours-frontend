@@ -5,8 +5,11 @@ import { BookOpen, School, Users } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { CreateClasseButton } from "@/components/admin/CreateClasseButton";
-import { fetchAdminClasses } from "@/lib/api/admin";
-import { fetchYears } from "@/lib/api/public";
+import {
+  fetchAdminClasses,
+  type AdminClasse,
+} from "@/lib/api/admin";
+import { fetchYears, type AcademicYear } from "@/lib/api/public";
 import { ROUTES } from "@/lib/constants";
 
 export const dynamic = "force-dynamic";
@@ -17,15 +20,15 @@ export const metadata: Metadata = {
 
 export default async function AdminClassesPage() {
   const [classes, years] = await Promise.all([
-    fetchAdminClasses().catch(() => []),
-    fetchYears().catch(() => []),
+    fetchAdminClasses().catch(() => [] as AdminClasse[]),
+    fetchYears().catch(() => [] as AcademicYear[]),
   ]);
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Classes"
-        description="Gerez les promotions et auditoires de votre cabinet."
+        description="Point d'entree centralise pour gerer les cours, horaires et etudiants par classe."
         action={<CreateClasseButton years={years} />}
       />
 
@@ -33,7 +36,7 @@ export default async function AdminClassesPage() {
         <EmptyState
           icon={School}
           title="Aucune classe"
-          description="Commencez par creer une classe pour organiser vos cours et etudiants."
+          description="Commencez par creer une classe pour organiser vos cours, horaires et etudiants."
         />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -72,7 +75,7 @@ export default async function AdminClassesPage() {
                   </span>
                   <span className="inline-flex items-center gap-1">
                     <BookOpen className="h-3.5 w-3.5" />
-                    {courseCount} cours
+                    {courseCount} cours{courseCount > 1 ? "s" : ""}
                   </span>
                 </div>
               </Link>
